@@ -41,6 +41,11 @@ so you can restore your pins and settings if needed.
 | **Click the `+`** | Pin an app, from a searchable list of everything installed |
 | **Hover** | App name, plus window count when more than one is open |
 
+Open an app you haven't pinned and it gets an icon too, after the pinned ones,
+with the same click behaviour. That icon disappears when its last window
+closes. Right-click it to keep it for good. Turn this off with
+`showRunningApps` if you only want the apps you chose.
+
 <img src="docs/picker.png" alt="Pinning an app from the bar" width="420">
 
 Pinning through the `+` also works out how to recognise that app's windows, so
@@ -72,6 +77,7 @@ hot-reloads on save. The bar UI writes to this same place.
 | `dimWhenClosed` | `true` | Fade icons for apps with no open window |
 | `cycleWindows` | `true` | Re-clicking a focused app advances to its next window |
 | `showAddButton` | `true` | Show the trailing `+` for pinning apps |
+| `showRunningApps` | `true` | Also show open apps that are not pinned |
 
 > **Disabling the widget discards your pins.** Omarchy stores widget settings
 > inline on the bar layout entry, and disabling removes that entry. Copy the

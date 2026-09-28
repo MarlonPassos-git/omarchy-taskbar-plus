@@ -7,6 +7,20 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## Unreleased
 
+## 0.4.2 (Plus)
+
+### Added
+
+- Open apps without a pin now appear after pinned apps while running. Right-click
+  one to pin it, or set `showRunningApps` to `false` to hide these icons.
+
+### Fixed
+
+- Pin, unpin, reorder, and dedicated workspace settings persist on Omarchy
+  4.0.3 and later through the widget's own settings entry.
+- App icons resolve even when the configured system icon theme is unavailable.
+  The background icon scan has bounded time, depth, and output.
+
 ## 0.4.0 (Plus)
 
 ### Added

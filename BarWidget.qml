@@ -17,8 +17,8 @@ import "AppModel.js" as AppModel
 //
 // Pinning is done from the bar itself: the trailing + opens an app picker and
 // right-clicking an icon opens its actions. Both borrow the Omarchy menu's
-// dmenu mode rather than growing a second picker UI, and both persist through
-// `omarchy bar set`, so shell.json stays the single source of truth.
+// dmenu mode rather than growing a second picker UI, and persist to the
+// widget's inline settings in shell.json.
 BarWidget {
   id: root
   moduleName: "io.github.joeyvigil.taskbar"
@@ -34,10 +34,68 @@ BarWidget {
   readonly property bool dimWhenClosed: root.setting("dimWhenClosed", true) === true
   readonly property bool cycleWindows: root.setting("cycleWindows", true) === true
   readonly property bool showAddButton: root.setting("showAddButton", true) === true
+  readonly property bool showRunningApps: root.setting("showRunningApps", true) === true
 
-  // With nothing pinned and the + turned off the widget would be invisible, so
-  // keep a trailing slot in that case purely as an affordance.
-  readonly property bool showTrailing: root.showAddButton || root.pinned.length === 0
+  // Open apps that nothing pinned claims, rendered after the pinned strip and
+  // gone again with their last window.
+  //
+  // Two guards, cheapest first. Every window event reaches here, and the
+  // continuous windowtitle ones can change neither which apps are open nor
+  // which are claimed, so a fingerprint of the windows is compared before any
+  // matching happens. Past that, the list is still only *reassigned* when the
+  // set really moved, because handing the Repeater a fresh array tears down
+  // and rebuilds every icon.
+  property var unpinnedApps: []
+
+  // Deliberately not "": that is the real fingerprint of an empty window list.
+  readonly property string noFingerprint: "\u0000"
+  property string lastFingerprint: root.noFingerprint
+
+  function refreshUnpinned() {
+    if (!root.showRunningApps) {
+      if (root.unpinnedApps.length > 0) root.unpinnedApps = []
+      return
+    }
+
+    var fingerprint = AppModel.windowFingerprint(root.windows,
+      AppModel.anyMatchTitle(root.pinned))
+    if (fingerprint === root.lastFingerprint) return
+    root.lastFingerprint = fingerprint
+
+    var next = AppModel.unpinnedRecords(root.pinned, root.windows)
+    if (AppModel.sameKeys(next, root.unpinnedApps)) return
+    root.unpinnedApps = next
+  }
+
+  // Tracks `windows` rather than `windowSerial`: a shell restart repopulates
+  // the toplevel list without Hyprland emitting any event, so a serial-only
+  // trigger leaves the strip empty until the user happens to open or close
+  // something. `windows` re-evaluates on both.
+  onWindowsChanged: root.refreshUnpinned()
+  // Editing the pins changes what counts as unclaimed even when not a single
+  // window moved, so the fingerprint has to be dropped rather than compared.
+  onPinnedChanged: {
+    root.forgetFingerprint()
+    workspaceAssignmentTimer.restart()
+  }
+  onShowRunningAppsChanged: root.forgetFingerprint()
+  Component.onCompleted: {
+    root.refreshUnpinned()
+    workspaceAssignmentTimer.restart()
+  }
+
+  function forgetFingerprint() {
+    root.lastFingerprint = root.noFingerprint
+    root.refreshUnpinned()
+  }
+
+  // One model for both kinds: the slot delegate, handlePress, launch and focus
+  // are all written against a record and neither needs to know the difference.
+  readonly property var slots: root.pinned.concat(root.unpinnedApps)
+
+  // With no slots at all and the + turned off the widget would be invisible,
+  // so keep a trailing slot in that case purely as an affordance.
+  readonly property bool showTrailing: root.showAddButton || root.slots.length === 0
 
   readonly property int slotSize: root.iconSize + Style.spaceReal(9)
 
@@ -77,8 +135,6 @@ BarWidget {
   readonly property var windows: root.windowDescriptors()
 
   onBarChanged: workspaceAssignmentTimer.restart()
-  onPinnedChanged: workspaceAssignmentTimer.restart()
-  Component.onCompleted: workspaceAssignmentTimer.restart()
 
   function entryById(desktopId) {
     var serial = root.entrySerial // binding dependency
@@ -112,11 +168,72 @@ BarWidget {
   }
 
   function iconSource(name) {
+    var serial = root.iconSerial // binding dependency: re-resolve once scanned
+
+    // AppLibrary resolves icons best, but since Omarchy 4.0.3 the shell facade
+    // only hands it to plugins declaring kind "menu" (shell.qml,
+    // manifestHasKind), so a bar widget has to resolve them itself.
     if (root.appLibrary) return root.appLibrary.iconSource(name)
+
     var value = String(name || "")
     if (!value) return ""
+    if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
     if (value.charAt(0) === "/") return Util.fileUrl(value)
+
+    // Prefer the on-disk index. A themed lookup resolves nothing at all when
+    // the configured icon theme is not installed, which is a state a user can
+    // easily be in without knowing, and it also resolves an app name like
+    // "zoom" to an unrelated action icon. This is the same trade AppLibrary
+    // makes, for the same reasons.
+    var indexed = root.iconIndex[value]
+    if (indexed) return Util.fileUrl(indexed)
+
+    // Themed lookup last, with the existence check so a miss returns "" and
+    // the delegate falls back to its letter tile rather than a broken image.
     return Quickshell.iconPath(value, true)
+  }
+
+  // Icon name -> absolute path, scanned from the XDG icon directories.
+  //
+  // Built a line at a time as the scan streams, so the whole listing is never
+  // held in memory at once, and capped so a pathological icon tree cannot grow
+  // it without bound. Published only when the scan ends, so the visible index
+  // never contains a half-finished scan.
+  property var iconIndex: ({})
+  property var pendingIcons: null
+  property int pendingCount: 0
+  property int iconSerial: 0
+
+  readonly property int iconIndexLimit: 20000
+
+  function indexIconLine(path) {
+    if (root.pendingCount >= root.iconIndexLimit) return
+    var value = String(path || "").trim()
+    if (!value) return
+    var slash = value.lastIndexOf("/")
+    var file = slash >= 0 ? value.slice(slash + 1) : value
+    var dot = file.lastIndexOf(".")
+    var name = dot > 0 ? file.slice(0, dot) : file
+    if (!name) return
+
+    if (!root.pendingIcons) root.pendingIcons = ({})
+    // First hit wins, and the scan emits svg before png, so scalable icons
+    // take precedence over bitmaps.
+    if (root.pendingIcons[name] !== undefined) return
+    root.pendingIcons[name] = value
+    root.pendingCount++
+  }
+
+  function finishIconScan() {
+    // An empty result means the scan was killed by its deadline or found
+    // nothing. Keep whatever the previous scan produced rather than blanking
+    // every icon on a transient failure.
+    if (root.pendingCount > 0) {
+      root.iconIndex = root.pendingIcons
+      root.iconSerial++
+    }
+    root.pendingIcons = null
+    root.pendingCount = 0
   }
 
   function labelFor(record) {
@@ -179,13 +296,26 @@ BarWidget {
       return
     }
     if (!record.desktopId) return
+
+    // A running-app record carries the window's own class, which is often but
+    // not always a desktop entry id, so resolve it to a real entry before
+    // launching. Stored pins are left alone deliberately: entryById falls back
+    // to a heuristic lookup that accepts substrings in both directions, and
+    // letting that rewrite an id the user chose is the substitution bc1459d
+    // was written to close.
+    var launchId = record.desktopId
+    if (record.unpinned) {
+      var entry = root.desktopEntry(record)
+      if (entry && entry.id) launchId = String(entry.id)
+    }
+
     if (root.appLibrary) {
       // Goes through AppLibrary so the launch OSD behaves like the menu's.
-      root.appLibrary.launch(record.desktopId, root.labelFor(record))
+      root.appLibrary.launch(launchId, root.labelFor(record))
       return
     }
     if (root.bar) {
-      root.bar.run("uwsm-app -- gtk-launch " + Util.shellQuote(record.desktopId + ".desktop"))
+      root.bar.run("uwsm-app -- gtk-launch " + Util.shellQuote(launchId + ".desktop"))
     }
   }
 
@@ -226,20 +356,52 @@ BarWidget {
 
   // Apply an edit to the pin list.
   //
-  // `operation` receives the list as it is *stored*, read fresh inside the
-  // mutator, and returns the new list (or null to decline). It deliberately
-  // does not receive root.pinned: a bar surface exists per monitor and reloads
-  // leave instances behind, so this widget's settings can be empty on an
-  // instance that never had them injected. Building the write from that would
-  // persist an empty list and silently destroy the user's pins.
+  // `operation` receives the list as it is *stored* and returns the new list
+  // (or null to decline). It deliberately does not receive root.pinned, whose
+  // per-instance injected state can be stale on an instance that survived a
+  // reload; the read happens at write time instead.
   //
-  // `omarchy bar set --json` would be the tidier public seam, but it cannot
-  // carry this value: it forwards through `qs ipc call`, which splits every
-  // argument on commas, so any array past one element arrives as extra
-  // positional arguments and the call is rejected.
+  // Omarchy 4.0.3 capability-scopes third-party plugin shell access
+  // (services/PluginShellApi.qml): only kind "bar" plugins may mutate the
+  // whole bar config, so for a bar-widget `mutateShellConfig` returns false
+  // on every call and every pin save silently did nothing. A widget may,
+  // however, write settings to its own bar layout entry through
+  // `updateEntryInline`, which every Omarchy 4 host permits.
   function mutateApps(operation) {
     var host = root.bar ? root.bar.shell : null
-    if (!host || typeof host.mutateShellConfig !== "function") {
+    if (!host) {
+      console.warn("taskbar: no shell facade, refusing to edit pins")
+      return
+    }
+
+    if (typeof host.updateEntryInline === "function") {
+      // root.settings is what the bar host injects per instance and patches
+      // after every persist, so it holds the stored list as of the last
+      // write. Each edit runs to completion inside one input event, so the
+      // read-modify-write never spans two of the user's clicks.
+      var stored = AppModel.normalizeApps(
+        root.settings && root.settings.apps !== undefined ? root.settings.apps : [])
+      var next = operation(stored)
+      if (!next) return
+
+      // updateEntryInline replaces the entry wholesale, so carry across every
+      // other stored setting (iconSize, spacing, hand-written match/exec/…)
+      // — a pin edit must not reset the user's configuration.
+      var settings = {}
+      for (var key in root.settings) if (key !== "id") settings[key] = root.settings[key]
+      settings.apps = AppModel.serialize(next)
+
+      // updateEntryInline returns false when no layout entry answers to this
+      // id. Say so — the failure used to be indistinguishable from success.
+      if (!host.updateEntryInline(root.moduleName, settings))
+        console.warn("taskbar: no layout entry for " + root.moduleName + ", pins not saved")
+      return
+    }
+
+    // Pre-4.0.3 host: the mutator is ungated there and was the seam this
+    // widget was written against. Kept so `omarchy plugin update` can ship
+    // this fix to installs still running 4.0.2.
+    if (typeof host.mutateShellConfig !== "function") {
       console.warn("taskbar: no shell config mutator, refusing to edit pins")
       return
     }
@@ -287,17 +449,7 @@ BarWidget {
     var match = root.smartMatch(id)
     if (match) record.match = match
 
-    var outcome = "ok"
-    root.mutateApps(function(current) {
-      if (AppModel.hasDesktopId(current, id)) {
-        outcome = "already pinned"
-        return null
-      }
-      var next = current.slice()
-      next.push(record)
-      return next
-    })
-    return outcome
+    return root.appendPin(record)
   }
 
   function unpinApp(desktopId) {
@@ -352,7 +504,64 @@ BarWidget {
     root.runPicker("add", "", "Pin app", options)
   }
 
+  function recordForKey(key) {
+    var index = AppModel.indexOfKey(root.slots, key)
+    return index >= 0 ? root.slots[index] : null
+  }
+
+  // Promote a running app into the pinned list. Prefer the resolved desktop
+  // entry's own id, so the stored pin is a real entry rather than whatever
+  // string the window happened to report.
+  function pinRunning(record) {
+    if (!record) return "no record"
+
+    var entry = root.desktopEntry(record)
+    if (!entry || !entry.id) {
+      // No desktop entry answers to this window class. Pin it anyway, keeping
+      // the anchored match so the icon still finds its windows; only launching
+      // a fresh instance will be unavailable.
+      return root.appendPin({ desktopId: record.desktopId, match: record.match })
+    }
+
+    var id = String(entry.id)
+    var match = root.smartMatch(id)
+    // smartMatch infers from the desktop entry, while record.match was built
+    // from a window open right now — better evidence when the inference comes
+    // up empty. Without this the new pin can fail to claim the very window
+    // that produced it, leaving the app with two icons: a dead pin and the
+    // live running-app one.
+    if (!match && !AppModel.defaultCovers(id, record.desktopId)) match = record.match
+
+    var stored = { desktopId: id }
+    if (match) stored.match = match
+    return root.appendPin(stored)
+  }
+
+  // The single place a record is appended to the stored pin list. Both the +
+  // picker and the right-click promotion come through here, so the outcome
+  // strings they report over IPC cannot drift apart.
+  function appendPin(record) {
+    var outcome = "ok"
+    root.mutateApps(function(current) {
+      if (AppModel.hasDesktopId(current, record.desktopId)) {
+        outcome = "already pinned"
+        return null
+      }
+      var next = current.slice()
+      next.push(record)
+      return next
+    })
+    return outcome
+  }
+
   function promptActions(record) {
+    if (!record) return
+    if (record.unpinned) {
+      root.runPicker("actions", record.key, root.labelFor(record),
+        ["\tNew instance\tlaunch", "\tPin to taskbar\tpin"])
+      return
+    }
+
     var index = AppModel.indexOfKey(root.pinned, record.key)
     if (index < 0) return
 
@@ -383,8 +592,11 @@ BarWidget {
   function runAction(key, action) {
     // Launching reads nothing back, so the local list is fine for it.
     if (action === "launch") {
-      var local = AppModel.indexOfKey(root.pinned, key)
-      if (local >= 0) root.launch(root.pinned[local])
+      root.launch(root.recordForKey(key))
+      return
+    }
+    if (action === "pin") {
+      root.pinRunning(root.recordForKey(key))
       return
     }
 
@@ -410,6 +622,38 @@ BarWidget {
 
   implicitWidth: layout.implicitWidth
   implicitHeight: layout.implicitHeight
+
+  // App and device icons across the XDG icon dirs plus /usr/share/pixmaps.
+  // Some entries use a device icon (a printer, say) rather than an app icon,
+  // so both contexts are indexed. svg before png so the parser, which keeps
+  // the first hit per name, prefers scalable icons.
+  //
+  // This runs in a long-lived shell process against directories a user can
+  // point anywhere, so it is bounded on every axis: `timeout` ends a scan that
+  // stalls on a slow or unresponsive mount, `-maxdepth` stops an unbounded
+  // walk, awk drops the size variants of a name it has already seen (~6x fewer
+  // lines on a machine with Papirus installed), `head` caps what can reach us
+  // at all, and SplitParser hands over one line at a time so the listing is
+  // never accumulated in memory.
+  Process {
+    id: iconScan
+    running: true
+    command: ["bash", "-lc",
+      'dirs="$HOME/.icons $HOME/.local/share/icons";'
+      + ' IFS=":"; for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do dirs="$dirs $d/icons"; done; unset IFS;'
+      + ' { for ext in svg png; do'
+      + '     for base in $dirs; do'
+      + '       [ -d "$base" ] && timeout 10 find "$base" -maxdepth 6 \\( -path "*/apps/*" -o -path "*/devices/*" \\) -name "*.$ext" 2>/dev/null;'
+      + '     done;'
+      + '     timeout 5 find /usr/share/pixmaps -maxdepth 1 -name "*.$ext" 2>/dev/null;'
+      + '   done; }'
+      + ' | awk -F/ \'!seen[$NF]++\' | head -n 20000']
+    stdout: SplitParser {
+      splitMarker: "\n"
+      onRead: function(line) { root.indexIconLine(line) }
+    }
+    onExited: root.finishIconScan()
+  }
 
   Process {
     id: pickerProc
@@ -468,12 +712,12 @@ BarWidget {
   GridLayout {
     id: layout
     anchors.fill: parent
-    columns: root.vertical ? 1 : Math.max(1, root.pinned.length + (root.showTrailing ? 1 : 0))
+    columns: root.vertical ? 1 : Math.max(1, root.slots.length + (root.showTrailing ? 1 : 0))
     columnSpacing: root.vertical ? 0 : root.gap
     rowSpacing: root.vertical ? root.gap : 0
 
     Repeater {
-      model: root.pinned
+      model: root.slots
 
       WidgetButton {
         id: slot
@@ -562,7 +806,7 @@ BarWidget {
       pressable: root.showAddButton
       // Sits at full strength while there is nothing pinned, so a fresh widget
       // reads as an invitation rather than as decoration.
-      dimmed: root.pinned.length > 0 && !tooltipHovered
+      dimmed: root.slots.length > 0 && !tooltipHovered
       tooltipText: root.showAddButton
         ? "Pin an app"
         : "Taskbar: no apps pinned — add an \"apps\" list to this widget's shell.json entry"

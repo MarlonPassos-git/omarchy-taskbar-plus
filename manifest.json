@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.joeyvigil.taskbar",
   "name": "Omarchy Taskbar Plus",
-  "version": "0.4.0",
+  "version": "0.4.2",
   "author": "Marlon Passos",
   "contributors": [
     "Joey Vigil"
@@ -28,7 +28,8 @@
       "runningIndicator": true,
       "dimWhenClosed": true,
       "cycleWindows": true,
-      "showAddButton": true
+      "showAddButton": true,
+      "showRunningApps": true
     },
     "schema": [
       {
@@ -65,6 +66,11 @@
         "key": "showAddButton",
         "type": "bool",
         "label": "Show the + button for pinning apps"
+      },
+      {
+        "key": "showRunningApps",
+        "type": "bool",
+        "label": "Also show open apps that are not pinned"
       }
     ]
   }
