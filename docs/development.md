@@ -56,28 +56,31 @@ Run it against the official installed stable image with:
 ./bin/test-e2e --download-image --image-dir "$HOME/.cache/omarchy-taskbar-vm/stable"
 ```
 
-**Event socket recovery.** Quickshell can remain responsive after reporting
-`Hyprland event socket error: QLocalSocket::PeerClosedError`, leaving its
-Hyprland models stale. `HyprlandRecovery.qml` queries the command socket after
-1.5 seconds without events and retries every second. Queries cannot overlap,
-time out after two seconds, and preserve the previous snapshot on failure.
-Native events restore the normal model path. This keeps taskbar information
-current after a disconnect; it does not fix the original shell stall or other
-plugins' event connections. Idle desktops also use this fallback because the
-Quickshell API does not expose connection health.
+**Shared work and event delivery.** The first taskbar instance owns the passive
+Hyprland event-delivery monitor, routing queries and icon scan. Other monitors
+reuse its icon index. The scan uses a non-login shell so it does not execute
+profile activation hooks. A new primary takes ownership when monitor bars change.
+`HyprlandConnection.qml` reports lost native events; it never polls an idle desktop
+or supplies a replacement rendering model.
 
-`omarchy-shell io.github.joeyvigil.taskbar state` reports the current data source,
-monitor, active workspace, active window address, and window count. The recovery
-integration test runs the real Quickshell component against a fake `hyprctl`;
-it is skipped when `qs` is unavailable.
+**Routing consumes complete command-socket snapshots.** Queries run only on the
+primary bar while workspace rules exist. Opening, closing, moving or changing a
+window title coalesces a query; focus and unrelated events do not. Snapshots still
+include clients, workspaces, monitors and activewindow, with a two-second timeout
+and obsolete-result rejection. The first snapshot forms a baseline, preserving
+existing windows. Newly observed addresses capture their rules once, so manual
+moves and later edits do not reroute processed windows. Enabling routing or
+changing the primary starts a fresh baseline.
 
-**Routing consumes complete command-socket snapshots.** `HyprlandRecovery`
-queries after events as well as during idle fallback and emits `snapshotRead`
-only after a complete validated response. The first response forms a baseline;
-failed or obsolete queries preserve tracking. The pure tracker retains a rule
-snapshot for each new address and marks matching windows processed once, so
-focus events and manual moves cannot route them again. Each bar tracks the same
-baseline, while only the primary widget dispatches moves.
+**Stable delegates.** Workspace and launcher repeaters use keyed ListModels.
+Changes insert, move or remove only affected entries; unchanged workspace window
+arrays are retained. `Performance.integration.spec.js` checks routing query
+suppression and delegate preservation using real headless Quickshell with a fake
+`hyprctl` (skipped if `qs` is unavailable).
+
+`omarchy-shell io.github.joeyvigil.taskbar state` reports native connection state,
+monitor, active workspace, active window address, window count and routing baseline.
+`routingReady` stays false when no workspace rules are configured.
 
 The Apps integration embeds `scripts/menu/settings-state.qml` and
 `scripts/menu/settings-panel.qml` into the generated Menu.qml. Keep those
