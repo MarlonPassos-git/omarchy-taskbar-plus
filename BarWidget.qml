@@ -19,9 +19,18 @@ BarWidget {
   id: root
   moduleName: "io.github.joeyvigil.taskbar"
 
-  // AppLibrary owns desktop-entry icon resolution (including the on-disk index
-  // that catches icons Qt's cache missed). The bar hands us the shell root.
+  // Prefer the host's launch and icon service when exposed. Omarchy 4.5 scopes
+  // AppLibrary to menu plugins, so bar widgets also support the native CLI.
   readonly property var appLibrary: bar && bar.shell ? bar.shell.appLibrary : null
+
+  NativeApps {
+    id: nativeApps
+    appLibrary: root.appLibrary
+    onDesktopEntriesChanged: root.entrySerial++
+    onLaunchRequested: function(command) {
+      if (root.bar) root.bar.run(command.map(function(word) { return Util.shellQuote(word) }).join(" "))
+    }
+  }
 
   readonly property var workspaceRules: AppModel.effectiveWorkspaceRules(root.settings)
   property var windowRoutingState: null
@@ -200,7 +209,7 @@ BarWidget {
         toplevel: toplevel
       })
     }
-    return out
+    return nativeApps.resolveWindows(out)
   }
 
   readonly property var windows: root.windowDescriptors()
@@ -250,7 +259,7 @@ BarWidget {
       var windows = []
       for (var j = 0; j < group.windows.length; j++) {
         var window = group.windows[j]
-        windows.push(String(window.address || "") + ":" + String(window.appId || window.cls || ""))
+        windows.push(String(window.address || "") + ":" + String(window.desktopId || window.appId || window.cls || ""))
       }
       parts.push(group.id + ":" + group.name + ":" + windows.join(",") + ":" + group.overflow)
     }
@@ -274,7 +283,7 @@ BarWidget {
         break
       }
     }
-    var id = record ? record.desktopId : String(window.appId || window.cls || "")
+    var id = record ? record.desktopId : String(window.desktopId || window.appId || window.cls || "")
     var entry = root.entryById(id)
     var icon = record && record.icon ? record.icon
       : entry && entry.icon ? String(entry.icon) : id
@@ -473,14 +482,7 @@ BarWidget {
       if (entry && entry.id) launchId = String(entry.id)
     }
 
-    if (root.appLibrary) {
-      // Goes through AppLibrary so the launch OSD behaves like the menu's.
-      root.appLibrary.launch(launchId, root.labelFor(record))
-      return
-    }
-    if (root.bar) {
-      root.bar.run("uwsm-app -- gtk-launch " + Util.shellQuote(launchId + ".desktop"))
-    }
+    nativeApps.launch(DesktopEntries.byId(launchId), launchId, root.labelFor(record))
   }
 
   function handlePress(record, button) {
@@ -643,7 +645,7 @@ BarWidget {
       var peers = typeof root.bar.moduleWidgets === "function"
         ? root.bar.moduleWidgets(root.moduleName) : [root]
       var result = AppModel.trackNewWindows(root.windowRoutingState,
-        root.workspaceRules, snapshot.windows, snapshot.activeAddress)
+        root.workspaceRules, nativeApps.resolveWindows(snapshot.windows), snapshot.activeAddress)
       root.windowRoutingState = result.state
       if (peers.length > 0 && peers[0] !== root) return
       for (var i = 0; i < result.moves.length; i++) {

@@ -5,7 +5,7 @@
 //
 // Deliberately free of QML globals so it can stay a `.pragma library` shared
 // across every bar instance. The widget hands in plain window descriptors
-// ({ address, appId, cls, title, workspace }) rather than live Hyprland objects.
+// ({ address, desktopId, appId, cls, title, workspace }) rather than live Hyprland objects.
 
 // Settings arriving from shell.json have round-tripped through a QML
 // `property var`, which stores JS arrays as QVariantList. Reading one back
@@ -202,6 +202,7 @@ function normalizeApps(list) {
 
 function windowMatches(record, matcher, window) {
   if (!matcher || !window) return false
+  if (matcher.test(String(window.desktopId || ""))) return true
   if (matcher.test(String(window.appId || ""))) return true
   if (matcher.test(String(window.cls || ""))) return true
   if (record.matchTitle && matcher.test(String(window.title || ""))) return true
@@ -251,9 +252,9 @@ function unpinnedRecords(pinned, windows) {
     }
     if (claimed) continue
 
-    // appId is the Wayland identity a desktop entry is keyed on; cls is the
-    // fallback for clients that report only a class.
-    var identity = String(win.appId || win.cls || "")
+    // Terminal windows can carry a launcher-assigned identity; prefer the
+    // desktop entry claimed by Omarchy's dock, retaining raw class fallbacks.
+    var identity = String(win.desktopId || win.appId || win.cls || "")
     if (!identity) continue
     var key = identity.toLowerCase()
     if (!(key in byKey)) byKey[key] = identity
@@ -299,6 +300,7 @@ function windowFingerprint(windows, includeTitles) {
   for (var i = 0; i < all.length; i++) {
     var win = all[i]
     var part = String(win.appId || win.cls || "")
+    if (win.desktopId) part += "\u0001" + String(win.desktopId)
     if (includeTitles) part += "\u0001" + String(win.title || "")
     parts.push(part)
   }
@@ -359,6 +361,7 @@ function workspacePreviewGroups(workspaces, windows, monitorName, maxIcons, slot
       open.push({
         address: String(window.address || ""),
         appId: String(window.appId || ""),
+        desktopId: String(window.desktopId || ""),
         cls: String(window.cls || ""),
         title: String(window.title || ""),
         workspace: name
