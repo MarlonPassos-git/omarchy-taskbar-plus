@@ -130,3 +130,29 @@ test("normalizes Quickshell window addresses for Hyprland", () => {
 test("quotes arbitrary text as a Lua string", () => {
   assert.equal(AppModel.luaQuoted("a\\b\"c\nd"), '"a\\\\b\\"c\\nd"')
 })
+
+test("uses Omarchy 4.5 physical monitor blocks and local slot labels", () => {
+  const blocks = AppModel.monitorWorkspaceBlocks("0\tHDMI-A-1\tLG\n1\tDP-1\tLG Wide\ninvalid\tDP-2\tBad\n")
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-1", 2), 1)
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "HDMI-A-1", 12), 0)
+  assert.equal(AppModel.monitorWorkspaceBlock({}, "DP-1", 12), 1)
+  const groups = AppModel.workspacePreviewGroups([
+    {id:12,name:"12",monitorName:"DP-1"},
+    {id:20,name:"20",monitorName:"DP-1"},
+    {id:-1337,name:"PrettyZap",monitorName:"DP-1"}
+  ], [{address:"abc",cls:"prettyzap",workspace:"PrettyZap"}], "DP-1", 4, AppModel.monitorWorkspaceSlots(1))
+  assert.deepEqual(Array.from(groups, g => g.label), ["1","2","3","4","5","0","PrettyZap"])
+  assert.equal(groups[6].windows[0].cls, "prettyzap")
+})
+
+test("focuses local slots on the bar monitor and preserves named workspace selectors", () => {
+  assert.equal(AppModel.workspaceFocusExpression({id:12,name:"12"},1,"DP-1"), 'o.workspaces.focus(2, "DP-1")')
+  assert.equal(AppModel.workspaceFocusExpression({id:20,name:"20"},1,"DP-1"), 'o.workspaces.focus(10, "DP-1")')
+  assert.equal(AppModel.workspaceFocusExpression({id:-1337,name:"PrettyZap"},1,"DP-1"), 'hl.dsp.focus({ workspace = "name:PrettyZap" })')
+})
+
+test("preserves the legacy 1-5 left and 6-0 right layout over native blocks", () => {
+  assert.deepEqual(Array.from(AppModel.monitorWorkspaceSlots(1, [1,2,3,4,5])), [11,12,13,14,15])
+  assert.deepEqual(Array.from(AppModel.monitorWorkspaceSlots(0, [6,7,8,9,10])), [6,7,8,9,10])
+  assert.deepEqual(Array.from(AppModel.monitorWorkspaceSlots(0, [6,7,8,9,10]), AppModel.localWorkspaceLabel), ["6","7","8","9","0"])
+})
