@@ -39,6 +39,8 @@ with the global shortcuts in `~/.config/hypr/legacy_workspaces.lua`.
 - Give a pinned app its own named workspace, including when it is launched from
   a keyboard shortcut, launcher, or terminal.
 - Match pinned apps to their windows automatically, including Omarchy web apps.
+- Recognize terminal apps launched through Omarchy, showing their own icons and
+  grouping their windows with the corresponding pins (Omarchy 4.5+).
 - Launch closed pins, focus running windows, and cycle through an app's windows.
 - Show unpinned apps while they are running, and recover taskbar state when
   Hyprland stops delivering events.

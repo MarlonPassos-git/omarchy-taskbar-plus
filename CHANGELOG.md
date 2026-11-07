@@ -9,6 +9,8 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### Added
 
+- Terminal apps reuse Omarchy 4.5's dock recognition and TUI launcher, keeping
+  their icons, running groups, pins and dedicated workspace rules aligned.
 - Vim navigation (`h/j/k/l`) in the app settings panel, with `i` for the
   workspace name and `Ctrl+j/k` navigation while editing it.
 - Apps settings panel with `Ctrl+Shift+P`, an optional ⋯ button and native

@@ -4,6 +4,7 @@
 manifest.json      plugin declaration and setting schema
 BarWidget.qml      the widget the bar mounts
 AppModel.js        entry normalization, window matching, pin serialization, independent workspace rules and migration
+NativeApps.qml     adapter for the installed Omarchy dock's terminal identities and official launch path
 scripts/menu-integration.py   patches the installed Apps menu after a compatibility check
 bin/test           runs the pure AppModel tests
 __tests__/         behavior coverage for AppModel
@@ -81,6 +82,25 @@ suppression and delegate preservation using real headless Quickshell with a fake
 `omarchy-shell io.github.joeyvigil.taskbar state` reports native connection state,
 monitor, active workspace, active window address, window count and routing baseline.
 `routingReady` stays false when no workspace rules are configured.
+
+**Native terminal apps.** `NativeApps.qml` imports `claimingEntryId` directly
+from the installed `$OMARCHY_PATH/shell/plugins/dock/DockModel.js` (default
+`/usr/share/omarchy`). This is an internal Omarchy 4.5 helper: if it is missing,
+class-based matching remains available. Associations are cached until desktop
+entries change. Both live windows and routing snapshots retain their raw class
+and gain the associated desktop ID, so pins, workspace icons and new-window
+rules agree without persisting derived identities.
+
+Launches use the host's AppLibrary when available. Because Omarchy 4.5 only
+exposes that service to menu plugins, the bar otherwise launches terminal
+entries through `omarchy-launch-tui` and graphical entries through
+`uwsm-app -- gtk-launch`. Explicit user commands retain their original behavior.
+Typing a command inside an ordinary terminal does not give its window a new
+identity. `NativeApps.integration.spec.js` exercises the installed native helper
+with controlled desktop entries in headless Quickshell, including entry refresh,
+workspace routing, launch arguments and the missing-helper fallback.
+Its recognition cases also cover the terminal-entry scenarios from
+[Omarchy v4.5.0's dock tests](https://github.com/omacom/omarchy/blob/v4.5.0/test/shell.d/dock-test.sh#L86-L95).
 
 The Apps integration embeds `scripts/menu/settings-state.qml` and
 `scripts/menu/settings-panel.qml` into the generated Menu.qml. Keep those
