@@ -7,18 +7,14 @@ import qs.Commons
 import qs.Ui
 import "AppModel.js" as AppModel
 
-// Pinned application launcher for the Omarchy bar.
+// Workspace switcher and pinned application launcher for the Omarchy bar.
 //
-// Each pinned entry is one icon. Clicking launches the app, or focuses it when
-// it already has a window, so the strip doubles as a switcher. An entry can
-// also own a named workspace, keeping every matching window together however
-// the app was launched. Window matching drives both features and the running
-// indicator under each icon.
+// Open windows appear inside workspace pills. Closed pins remain launchers;
+// clicking one opens the app. With workspace pills disabled, pinned and open
+// apps use the original icon strip and clicking a running app focuses it.
+// Independent rules route newly opened windows to named workspaces.
 //
-// Pinning is done from the bar itself: the trailing + opens an app picker and
-// right-clicking an icon opens its actions. Both borrow the Omarchy menu's
-// dmenu mode rather than growing a second picker UI, and both persist through
-// `omarchy bar set`, so shell.json stays the single source of truth.
+// Pins are edited through the Omarchy Apps menu and stored in shell.json.
 BarWidget {
   id: root
   moduleName: "io.github.joeyvigil.taskbar"
@@ -27,21 +23,128 @@ BarWidget {
   // that catches icons Qt's cache missed). The bar hands us the shell root.
   readonly property var appLibrary: bar && bar.shell ? bar.shell.appLibrary : null
 
+  readonly property var workspaceRules: AppModel.effectiveWorkspaceRules(root.settings)
+  property var windowRoutingState: null
+
   readonly property var pinned: AppModel.normalizeApps(root.setting("apps", []))
   readonly property int iconSize: Math.max(8, root.setting("iconSize", 17))
   readonly property int gap: Math.max(0, root.setting("spacing", 2))
   readonly property bool runningIndicator: root.setting("runningIndicator", true) === true
   readonly property bool dimWhenClosed: root.setting("dimWhenClosed", true) === true
   readonly property bool cycleWindows: root.setting("cycleWindows", true) === true
-  readonly property bool showAddButton: root.setting("showAddButton", true) === true
+  readonly property bool showRunningApps: root.setting("showRunningApps", true) === true
+  readonly property bool showWorkspaceApps: root.setting("showWorkspaceApps", true) === true
+  readonly property bool workspaceActiveDot: root.setting("workspaceActiveDot", true) === true
+  readonly property int workspaceMaxIcons: Math.max(1, Math.min(20, Number(root.setting("workspaceMaxIcons", 4)) || 4))
+  readonly property int workspaceIconSize: Math.max(8,
+    Math.min(root.barSize - Style.space(6), root.boundedSetting("workspaceIconSize", 16, 8, 24)))
+  readonly property int workspaceGroupGap: root.boundedSetting("workspaceGroupGap", 5, 0, 24)
+  readonly property int workspacePillPadding: root.boundedSetting("workspacePillPadding", 8, 0, 24)
+  readonly property int workspaceLabelGap: root.boundedSetting("workspaceLabelGap", 7, 0, 24)
+  readonly property int workspaceIconGap: root.boundedSetting("workspaceIconGap", 5, 0, 24)
+  readonly property int workspacePillRadius: root.boundedSetting("workspacePillRadius", 9, 0, 24)
+  readonly property real workspaceActiveOpacity: root.boundedSetting("workspaceActiveOpacity", 0.26, 0, 1)
+  readonly property real workspaceOccupiedOpacity: root.boundedSetting("workspaceOccupiedOpacity", 0.10, 0, 1)
+  property var monitorBlocks: ({})
+  readonly property int workspaceBlock: AppModel.monitorWorkspaceBlock(
+    root.monitorBlocks, root.screenName, root.screenActiveWorkspaceId)
+  readonly property var workspaceSlotsByMonitor: root.setting("workspaceSlotsByMonitor", {})
+  readonly property var workspaceSlotIds: AppModel.monitorWorkspaceSlots(
+    root.workspaceBlock, root.workspaceSlotsByMonitor[root.screenName])
 
-  // With nothing pinned and the + turned off the widget would be invisible, so
-  // keep a trailing slot in that case purely as an affordance.
-  readonly property bool showTrailing: root.showAddButton || root.pinned.length === 0
+  FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitor-workspaces"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.monitorBlocks = AppModel.monitorWorkspaceBlocks(text())
+    onLoadFailed: root.monitorBlocks = ({})
+  }
+
+  function boundedSetting(key, fallback, minimum, maximum) {
+    var value = Number(root.setting(key, fallback))
+    return isFinite(value) ? Math.max(minimum, Math.min(maximum, value)) : fallback
+  }
+
+  // Open apps that nothing pinned claims. These appear in the classic strip
+  // and supply icon metadata to workspace pills.
+  //
+  // Two guards, cheapest first. Every window event reaches here, and the
+  // continuous windowtitle ones can change neither which apps are open nor
+  // which are claimed, so a fingerprint of the windows is compared before any
+  // matching happens. Past that, the list is still only *reassigned* when the
+  // set really moved, because handing the Repeater a fresh array tears down
+  // and rebuilds every icon.
+  property var unpinnedApps: []
+
+  // Deliberately not "": that is the real fingerprint of an empty window list.
+  readonly property string noFingerprint: "\u0000"
+  property string lastFingerprint: root.noFingerprint
+
+  function refreshUnpinned() {
+    if (!root.showRunningApps) {
+      if (root.unpinnedApps.length > 0) root.unpinnedApps = []
+      return
+    }
+
+    var fingerprint = AppModel.windowFingerprint(root.windows,
+      AppModel.anyMatchTitle(root.pinned))
+    if (fingerprint === root.lastFingerprint) return
+    root.lastFingerprint = fingerprint
+
+    var next = AppModel.unpinnedRecords(root.pinned, root.windows)
+    if (AppModel.sameKeys(next, root.unpinnedApps)) return
+    root.unpinnedApps = next
+  }
+
+  // Tracks `windows` rather than `windowSerial`: a shell restart repopulates
+  // the toplevel list without Hyprland emitting any event, so a serial-only
+  // trigger leaves the strip empty until the user happens to open or close
+  // something. `windows` re-evaluates on both.
+  onWindowsChanged: {
+    root.refreshUnpinned()
+    root.refreshDisplaySlots(false)
+    workspacePreviewTimer.restart()
+  }
+  // Editing the pins changes what counts as unclaimed even when not a single
+  // window moved, so the fingerprint has to be dropped rather than compared.
+  onPinnedChanged: {
+    root.forgetFingerprint()
+    root.refreshDisplaySlots(true)
+  }
+  onShowRunningAppsChanged: root.forgetFingerprint()
+  onShowWorkspaceAppsChanged: {
+    root.refreshDisplaySlots(true)
+    workspacePreviewTimer.restart()
+  }
+  onUnpinnedAppsChanged: root.refreshDisplaySlots(false)
+  onWorkspaceMaxIconsChanged: workspacePreviewTimer.restart()
+  onWorkspaceSlotIdsChanged: workspacePreviewTimer.restart()
+  onScreenNameChanged: workspacePreviewTimer.restart()
+  Component.onCompleted: {
+    root.refreshUnpinned()
+    root.refreshDisplaySlots(true)
+    workspacePreviewTimer.restart()
+  }
+
+  function forgetFingerprint() {
+    root.lastFingerprint = root.noFingerprint
+    root.refreshUnpinned()
+  }
+
+  // One model for both kinds: the slot delegate, handlePress, launch and focus
+  // are all written against a record and neither needs to know the difference.
+  readonly property var slots: root.pinned.concat(root.unpinnedApps)
+  property var displaySlots: []
+
+  function refreshDisplaySlots(force) {
+    var next = AppModel.launcherSlots(root.pinned, root.unpinnedApps,
+      root.windows, root.showWorkspaceApps)
+    if (!force && AppModel.sameKeys(next, root.displaySlots)) return
+    root.displaySlots = next
+  }
 
   readonly property int slotSize: root.iconSize + Style.spaceReal(9)
-
-  readonly property string pickerPath: String(Qt.resolvedUrl("bin/taskbar-pick")).replace(/^file:\/\//, "")
 
   // Hyprland's toplevel objects notify on their own properties, but a list of
   // them does not re-emit when a member's class or title changes. Bumping a
@@ -76,9 +179,84 @@ BarWidget {
 
   readonly property var windows: root.windowDescriptors()
 
-  onBarChanged: workspaceAssignmentTimer.restart()
-  onPinnedChanged: workspaceAssignmentTimer.restart()
-  Component.onCompleted: workspaceAssignmentTimer.restart()
+  readonly property string screenName: {
+    var hostWindow = root.QsWindow ? root.QsWindow.window : null
+    return hostWindow && hostWindow.screen ? String(hostWindow.screen.name || "") : ""
+  }
+  readonly property int screenActiveWorkspaceId: {
+    var monitors = Hyprland.monitors ? Hyprland.monitors.values : []
+    for (var i = 0; i < monitors.length; i++) {
+      var monitor = monitors[i]
+      if (!monitor || String(monitor.name || "") !== root.screenName) continue
+      return monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
+    }
+    return Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 0
+  }
+
+  function workspaceDescriptors() {
+    var all = Hyprland.workspaces ? Hyprland.workspaces.values : []
+    var out = []
+    for (var i = 0; i < all.length; i++) {
+      var workspace = all[i]
+      if (!workspace) continue
+      out.push({
+        id: workspace.id,
+        name: String(workspace.name || ""),
+        monitorName: workspace.monitor ? String(workspace.monitor.name || "") : ""
+      })
+    }
+    return out
+  }
+
+  property var workspaceGroups: []
+  property string workspaceGroupSignature: "\u0000"
+
+  function refreshWorkspaceGroups() {
+    var next = root.showWorkspaceApps
+      ? AppModel.workspacePreviewGroups(root.workspaceDescriptors(), root.windows,
+        root.screenName, root.workspaceMaxIcons, root.workspaceSlotIds) : []
+    // Toplevel title notifications are frequent. Reassigning an equivalent
+    // array makes Repeater destroy and rebuild every pill and image, and can
+    // collide with geometry updates while the shell handles Hyprland events.
+    var parts = []
+    for (var i = 0; i < next.length; i++) {
+      var group = next[i]
+      var windows = []
+      for (var j = 0; j < group.windows.length; j++) {
+        var window = group.windows[j]
+        windows.push(String(window.address || "") + ":" + String(window.appId || window.cls || ""))
+      }
+      parts.push(group.id + ":" + group.name + ":" + windows.join(",") + ":" + group.overflow)
+    }
+    var signature = parts.join("|")
+    if (signature === root.workspaceGroupSignature) return
+    root.workspaceGroupSignature = signature
+    root.workspaceGroups = next
+  }
+
+  function workspaceIconInfo(window) {
+    var record = null
+    for (var i = 0; i < root.slots.length; i++) {
+      var candidate = root.slots[i]
+      if (AppModel.windowsFor(candidate, [window]).length > 0) {
+        record = candidate
+        break
+      }
+    }
+    var id = record ? record.desktopId : String(window.appId || window.cls || "")
+    var entry = root.entryById(id)
+    var icon = record && record.icon ? record.icon
+      : entry && entry.icon ? String(entry.icon) : id
+    var label = record ? root.labelFor(record)
+      : entry && entry.name ? String(entry.name) : id
+    return { source: root.iconSource(icon), label: label || "App" }
+  }
+
+  function focusWorkspace(group) {
+    if (!root.bar || !group) return
+    root.bar.run("hyprctl dispatch " + Util.shellQuote(
+      AppModel.workspaceFocusExpression(group, root.workspaceBlock, root.screenName)))
+  }
 
   function entryById(desktopId) {
     var serial = root.entrySerial // binding dependency
@@ -112,11 +290,72 @@ BarWidget {
   }
 
   function iconSource(name) {
+    var serial = root.iconSerial // binding dependency: re-resolve once scanned
+
+    // AppLibrary resolves icons best, but since Omarchy 4.0.3 the shell facade
+    // only hands it to plugins declaring kind "menu" (shell.qml,
+    // manifestHasKind), so a bar widget has to resolve them itself.
     if (root.appLibrary) return root.appLibrary.iconSource(name)
+
     var value = String(name || "")
     if (!value) return ""
+    if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
     if (value.charAt(0) === "/") return Util.fileUrl(value)
+
+    // Prefer the on-disk index. A themed lookup resolves nothing at all when
+    // the configured icon theme is not installed, which is a state a user can
+    // easily be in without knowing, and it also resolves an app name like
+    // "zoom" to an unrelated action icon. This is the same trade AppLibrary
+    // makes, for the same reasons.
+    var indexed = root.iconIndex[value]
+    if (indexed) return Util.fileUrl(indexed)
+
+    // Themed lookup last, with the existence check so a miss returns "" and
+    // the delegate falls back to its letter tile rather than a broken image.
     return Quickshell.iconPath(value, true)
+  }
+
+  // Icon name -> absolute path, scanned from the XDG icon directories.
+  //
+  // Built a line at a time as the scan streams, so the whole listing is never
+  // held in memory at once, and capped so a pathological icon tree cannot grow
+  // it without bound. Published only when the scan ends, so the visible index
+  // never contains a half-finished scan.
+  property var iconIndex: ({})
+  property var pendingIcons: null
+  property int pendingCount: 0
+  property int iconSerial: 0
+
+  readonly property int iconIndexLimit: 20000
+
+  function indexIconLine(path) {
+    if (root.pendingCount >= root.iconIndexLimit) return
+    var value = String(path || "").trim()
+    if (!value) return
+    var slash = value.lastIndexOf("/")
+    var file = slash >= 0 ? value.slice(slash + 1) : value
+    var dot = file.lastIndexOf(".")
+    var name = dot > 0 ? file.slice(0, dot) : file
+    if (!name) return
+
+    if (!root.pendingIcons) root.pendingIcons = ({})
+    // First hit wins, and the scan emits svg before png, so scalable icons
+    // take precedence over bitmaps.
+    if (root.pendingIcons[name] !== undefined) return
+    root.pendingIcons[name] = value
+    root.pendingCount++
+  }
+
+  function finishIconScan() {
+    // An empty result means the scan was killed by its deadline or found
+    // nothing. Keep whatever the previous scan produced rather than blanking
+    // every icon on a transient failure.
+    if (root.pendingCount > 0) {
+      root.iconIndex = root.pendingIcons
+      root.iconSerial++
+    }
+    root.pendingIcons = null
+    root.pendingCount = 0
   }
 
   function labelFor(record) {
@@ -128,17 +367,47 @@ BarWidget {
 
   // ------------------------------------------------------------- launch/focus
 
+  // The shell one-liner that focuses `descriptor` while holding the pointer
+  // still. Split out from focusWindow so it can be inspected directly.
+  function focusCommand(descriptor) {
+    // Quickshell reports the address bare ("55bd…"); Hyprland's dispatcher
+    // wants it prefixed. A bad address is only a warning there, exit 0, so
+    // getting this wrong fails silently rather than reaching the fallback.
+    var hex = String(descriptor.address || "")
+    var target = "address:" + (hex.indexOf("0x") === 0 ? hex : "0x" + hex)
+    var focusLua = 'hl.dsp.focus({ window = "' + target + '" })'
+    return "p=$(hyprctl cursorpos 2>/dev/null | tr -d ' '); "
+      // Hyprland's Lua parser rejects the legacy string form and exits 7,
+      // which is what selects the fallback on older, non-Lua configs.
+      + "hyprctl dispatch " + Util.shellQuote(focusLua) + " >/dev/null 2>&1 || "
+      + "hyprctl dispatch focuswindow " + Util.shellQuote(target) + " >/dev/null 2>&1; "
+      + 'case "$p" in *,*) hyprctl dispatch '
+      + '"hl.dsp.cursor.move({ x = ${p%%,*}, y = ${p#*,} })" >/dev/null 2>&1 ;; esac'
+  }
+
   function focusWindow(descriptor) {
     if (!descriptor) return
     var toplevel = descriptor.toplevel
-    // activate() goes through the compositor's own foreign-toplevel handling,
-    // which switches workspace for us and needs no dispatcher syntax.
-    if (toplevel && toplevel.wayland && typeof toplevel.wayland.activate === "function") {
-      toplevel.wayland.activate()
+
+    // Focusing warps the pointer to the centre of the target window, because
+    // Hyprland's cursor:no_warps defaults to false. That drags the pointer off
+    // the icon, so a second click lands on the window instead of the taskbar
+    // and cycling through an app's windows can never get past the first one.
+    //
+    // So capture the pointer, focus, and put the pointer back — all in one
+    // shell invocation. hyprctl dispatch returns only once the compositor has
+    // processed it, so the restore cannot race the warp. Landing the pointer
+    // back on the bar does not steal focus: it is a layer surface, and
+    // follow_mouse only refocuses when the pointer is over a window.
+    if (descriptor.address && root.bar && typeof root.bar.run === "function") {
+      root.bar.run(root.focusCommand(descriptor))
       return
     }
-    if (descriptor.address && root.bar) {
-      root.bar.run("hyprctl dispatch focuswindow " + root.bar.shellQuote("address:" + descriptor.address))
+
+    // No way to run commands: fall back to the compositor's own
+    // foreign-toplevel activation, which switches workspace but warps.
+    if (toplevel && toplevel.wayland && typeof toplevel.wayland.activate === "function") {
+      toplevel.wayland.activate()
     }
   }
 
@@ -149,13 +418,26 @@ BarWidget {
       return
     }
     if (!record.desktopId) return
+
+    // A running-app record carries the window's own class, which is often but
+    // not always a desktop entry id, so resolve it to a real entry before
+    // launching. Stored pins are left alone deliberately: entryById falls back
+    // to a heuristic lookup that accepts substrings in both directions, and
+    // letting that rewrite an id the user chose is the substitution bc1459d
+    // was written to close.
+    var launchId = record.desktopId
+    if (record.unpinned) {
+      var entry = root.desktopEntry(record)
+      if (entry && entry.id) launchId = String(entry.id)
+    }
+
     if (root.appLibrary) {
       // Goes through AppLibrary so the launch OSD behaves like the menu's.
-      root.appLibrary.launch(record.desktopId, root.labelFor(record))
+      root.appLibrary.launch(launchId, root.labelFor(record))
       return
     }
     if (root.bar) {
-      root.bar.run("uwsm-app -- gtk-launch " + root.bar.shellQuote(record.desktopId + ".desktop"))
+      root.bar.run("uwsm-app -- gtk-launch " + Util.shellQuote(launchId + ".desktop"))
     }
   }
 
@@ -165,7 +447,8 @@ BarWidget {
       return
     }
     if (button === Qt.RightButton) {
-      root.promptActions(record)
+      // The Apps menu owns pinning; right-clicking a running icon opens a new instance.
+      root.launch(record)
       return
     }
     var matched = AppModel.windowsFor(record, root.windows)
@@ -194,36 +477,42 @@ BarWidget {
     return null
   }
 
-  // Apply an edit to the pin list.
-  //
-  // `operation` receives the list as it is *stored*, read fresh inside the
-  // mutator, and returns the new list (or null to decline). It deliberately
-  // does not receive root.pinned: a bar surface exists per monitor and reloads
-  // leave instances behind, so this widget's settings can be empty on an
-  // instance that never had them injected. Building the write from that would
-  // persist an empty list and silently destroy the user's pins.
-  //
-  // `omarchy bar set --json` would be the tidier public seam, but it cannot
-  // carry this value: it forwards through `qs ipc call`, which splits every
-  // argument on commas, so any array past one element arrives as extra
-  // positional arguments and the call is rejected.
-  function mutateApps(operation) {
+  // Merge the current entry and persist pin/rule edits together. Never base an
+  // edit on normalized display records, which discard custom configuration.
+  // Omarchy 4.0.3 capability-scopes mutateShellConfig to kind "bar", but lets
+  // bar widgets write their own entry through updateEntryInline. Read injected
+  // settings at write time; each edit completes inside one input event.
+  function mutateSettings(operation) {
     var host = root.bar ? root.bar.shell : null
-    if (!host || typeof host.mutateShellConfig !== "function") {
-      console.warn("taskbar: no shell config mutator, refusing to edit pins")
-      return
+    if (!host) return false
+    if (typeof host.updateEntryInline === "function") {
+      var next = operation(root.settings || {})
+      if (next && JSON.stringify(next) === JSON.stringify(AppModel.copySettings(root.settings || {}))) return true
+      return next ? host.updateEntryInline(root.moduleName, next) === true : false
     }
-
-    host.mutateShellConfig(function(config) {
+    // Preserve the ungated mutation path for pre-4.0.3 hosts.
+    if (typeof host.mutateShellConfig !== "function") return false
+    var edited = false
+    var saved = host.mutateShellConfig(function(config) {
       var entry = root.layoutEntryIn(config)
-      if (!entry) {
-        console.warn("taskbar: no layout entry for " + root.moduleName + ", pins not saved")
-        return
-      }
-      var next = operation(AppModel.normalizeApps(entry.apps))
+      if (!entry) return
+      var next = operation(entry)
       if (!next) return
-      entry.apps = AppModel.serialize(next)
+      for (var key in next) entry[key] = next[key]
+      edited = true
     })
+    return saved === true && edited
+  }
+
+  function configureApp(desktopId, pinned, ownWorkspace, name) {
+    var error = "save failed"
+    var saved = root.mutateSettings(function(stored) {
+      var result = AppModel.configureAppSettings(stored, desktopId, pinned,
+        ownWorkspace, name, root.smartMatch(desktopId))
+      if (result.error) { error = result.error; return null }
+      return result.settings
+    })
+    return saved ? "ok" : error
   }
 
   // Best-effort window-class match for a newly pinned app, so the running
@@ -250,162 +539,82 @@ BarWidget {
   }
 
   function pinApp(desktopId) {
-    var id = String(desktopId || "")
-    if (!id) return "no id"
-
-    var record = { desktopId: id }
-    var match = root.smartMatch(id)
-    if (match) record.match = match
-
-    var outcome = "ok"
-    root.mutateApps(function(current) {
-      if (AppModel.hasDesktopId(current, id)) {
-        outcome = "already pinned"
-        return null
-      }
-      var next = current.slice()
-      next.push(record)
-      return next
-    })
-    return outcome
+    if (!desktopId) return "no id"
+    if (AppModel.hasDesktopId(root.pinned, desktopId)) return "already pinned"
+    return root.configureApp(desktopId, true, undefined, "")
   }
 
   function unpinApp(desktopId) {
-    var id = String(desktopId || "")
-    var outcome = "not pinned"
-    root.mutateApps(function(current) {
-      for (var i = 0; i < current.length; i++) {
-        if (current[i].desktopId === id) {
-          var next = current.slice()
-          next.splice(i, 1)
-          outcome = "ok"
-          return next
-        }
-      }
-      return null
-    })
-    return outcome
+    if (!AppModel.hasDesktopId(root.pinned, desktopId)) return "not pinned"
+    return root.configureApp(desktopId, false, undefined, "")
   }
 
-  // ------------------------------------------------------------------ picker
-
-  function runPicker(kind, context, prompt, options) {
-    if (pickerProc.running) return
-    pickerProc.kind = kind
-    pickerProc.context = context
-    var command = Util.shellQuote(root.pickerPath) + " " + Util.shellQuote(prompt)
-    for (var i = 0; i < options.length; i++) command += " " + Util.shellQuote(options[i])
-    pickerProc.command = ["bash", "-lc", command]
-    pickerProc.running = true
-  }
-
-  function promptAdd() {
-    var rows = []
-    if (root.appLibrary) {
-      var sorted = root.appLibrary.sortedEntries("")
-      for (var i = 0; i < sorted.length; i++) rows.push(sorted[i].entry)
-    } else {
-      var values = DesktopEntries.applications.values || []
-      for (var j = 0; j < values.length; j++) rows.push(values[j])
-    }
-
-    var options = []
-    for (var k = 0; k < rows.length; k++) {
-      var entry = rows[k]
-      if (!entry || entry.noDisplay) continue
-      var id = String(entry.id || "")
-      if (!id || AppModel.hasDesktopId(root.pinned, id)) continue
-      options.push("\t" + String(entry.name || id) + "\t" + id)
-    }
-
-    if (options.length === 0) return
-    root.runPicker("add", "", "Pin app", options)
-  }
-
-  function promptActions(record) {
-    var index = AppModel.indexOfKey(root.pinned, record.key)
-    if (index < 0) return
-
-    var options = ["\tNew instance\tlaunch"]
-    options.push(AppModel.workspaceActionOption(record))
-    if (index > 0) options.push("\t" + (root.vertical ? "Move up" : "Move left") + "\tback")
-    if (index < root.pinned.length - 1) options.push("\t" + (root.vertical ? "Move down" : "Move right") + "\tforward")
-    options.push("\tUnpin\tunpin")
-
-    root.runPicker("actions", record.key, root.labelFor(record), options)
-  }
-
-  // The menu returns "<label>\t<value>"; the value is the field we set.
-  function onPicked(kind, context, raw) {
-    var text = String(raw || "").trim()
-    if (!text) return
-    var parts = text.split("\t")
-    var value = parts[parts.length - 1]
-    if (!value) return
-
-    if (kind === "add") {
-      root.pinApp(value)
-      return
-    }
-    if (kind === "actions") root.runAction(context, value)
-  }
-
-  function runAction(key, action) {
-    // Launching reads nothing back, so the local list is fine for it.
-    if (action === "launch") {
-      var local = AppModel.indexOfKey(root.pinned, key)
-      if (local >= 0) root.launch(root.pinned[local])
-      return
-    }
-
-    // Everything else edits the list, so it works against stored state.
-    root.mutateApps(function(current) {
-      var index = AppModel.indexOfKey(current, key)
-      if (index < 0) return null
-      if (action === "unpin") {
-        var next = current.slice()
-        next.splice(index, 1)
-        return next
-      }
-      if (action === "workspace-on") {
-        var workspaceName = root.labelFor(current[index]) || current[index].key
-        return AppModel.updatedWorkspace(current, index, workspaceName)
-      }
-      if (action === "workspace-off") return AppModel.updatedWorkspace(current, index, "")
-      if (action === "back") return AppModel.movedRecords(current, index, -1)
-      if (action === "forward") return AppModel.movedRecords(current, index, 1)
-      return null
-    })
+  function toggleApp(desktopId) {
+    var pinned = !AppModel.hasDesktopId(root.pinned, desktopId)
+    var result = root.configureApp(desktopId, pinned, undefined, "")
+    return result === "ok" ? (pinned ? "pinned" : "unpinned") : result
   }
 
   implicitWidth: layout.implicitWidth
   implicitHeight: layout.implicitHeight
 
+  // App and device icons across the XDG icon dirs plus /usr/share/pixmaps.
+  // Some entries use a device icon (a printer, say) rather than an app icon,
+  // so both contexts are indexed. svg before png so the parser, which keeps
+  // the first hit per name, prefers scalable icons.
+  //
+  // This runs in a long-lived shell process against directories a user can
+  // point anywhere, so it is bounded on every axis: `timeout` ends a scan that
+  // stalls on a slow or unresponsive mount, `-maxdepth` stops an unbounded
+  // walk, awk drops the size variants of a name it has already seen (~6x fewer
+  // lines on a machine with Papirus installed), `head` caps what can reach us
+  // at all, and SplitParser hands over one line at a time so the listing is
+  // never accumulated in memory.
   Process {
-    id: pickerProc
-    property string kind: ""
-    property string context: ""
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.onPicked(pickerProc.kind, pickerProc.context, text)
+    id: iconScan
+    running: true
+    command: ["bash", "-lc",
+      'dirs="$HOME/.icons $HOME/.local/share/icons";'
+      + ' IFS=":"; for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do dirs="$dirs $d/icons"; done; unset IFS;'
+      + ' { for ext in svg png; do'
+      + '     for base in $dirs; do'
+      + '       [ -d "$base" ] && timeout 10 find "$base" -maxdepth 6 \\( -path "*/apps/*" -o -path "*/devices/*" \\) -name "*.$ext" 2>/dev/null;'
+      + '     done;'
+      + '     timeout 5 find /usr/share/pixmaps -maxdepth 1 -name "*.$ext" 2>/dev/null;'
+      + '   done; }'
+      + ' | awk -F/ \'!seen[$NF]++\' | head -n 20000']
+    stdout: SplitParser {
+      splitMarker: "\n"
+      onRead: function(line) { root.indexIconLine(line) }
+    }
+    onExited: root.finishIconScan()
+  }
+
+  HyprlandConnection {
+    id: connection
+    eventSocketPath: Hyprland.eventSocketPath
+    monitoringEnabled: root.bar && (typeof root.bar.moduleWidgets !== "function"
+      || root.bar.moduleWidgets(root.moduleName)[0] === root)
+    onSnapshotRead: function(snapshot) {
+      if (!root.bar) return
+      var peers = typeof root.bar.moduleWidgets === "function"
+        ? root.bar.moduleWidgets(root.moduleName) : [root]
+      var result = AppModel.trackNewWindows(root.windowRoutingState,
+        root.workspaceRules, snapshot.windows, snapshot.activeAddress)
+      root.windowRoutingState = result.state
+      if (peers.length > 0 && peers[0] !== root) return
+      for (var i = 0; i < result.moves.length; i++) {
+        var dispatcher = AppModel.workspaceDispatcher(result.moves[i])
+        if (dispatcher) Hyprland.dispatch(dispatcher)
+      }
     }
   }
 
   Timer {
-    id: workspaceAssignmentTimer
-    interval: 60
+    id: workspacePreviewTimer
+    interval: 40
     repeat: false
-    onTriggered: {
-      if (!root.bar) return
-      var peers = typeof root.bar.moduleWidgets === "function"
-        ? root.bar.moduleWidgets(root.moduleName) : [root]
-      if (peers.length > 0 && peers[0] !== root) return
-      var moves = AppModel.workspaceMoves(root.pinned, root.windows, root.activeAddress)
-      for (var i = 0; i < moves.length; i++) {
-        var dispatcher = AppModel.workspaceDispatcher(moves[i])
-        if (dispatcher) Hyprland.dispatch(dispatcher)
-      }
-    }
+    onTriggered: root.refreshWorkspaceGroups()
   }
 
   IpcHandler {
@@ -413,19 +622,59 @@ BarWidget {
 
     function pin(desktopId: string): string { return root.pinApp(desktopId) }
     function unpin(desktopId: string): string { return root.unpinApp(desktopId) }
+    function workspace(desktopId: string, name: string): string {
+      return root.configureApp(desktopId, undefined, name !== "--clear", name)
+    }
+    function configure(desktopId: string, pinned: bool, ownWorkspace: bool, name: string): string {
+      return root.configureApp(desktopId, pinned, ownWorkspace, name)
+    }
+    function appState(desktopId: string): string {
+      var state = AppModel.appConfiguration(root.settings, desktopId)
+      state.showAppSettingsButton = root.setting("showAppSettingsButton", true) === true
+      return JSON.stringify(state)
+    }
     function list(): string { return JSON.stringify(AppModel.serialize(root.pinned)) }
-    function add(): void { root.promptAdd() }
+    function state(): string {
+      var peers = root.bar && typeof root.bar.moduleWidgets === "function"
+        ? root.bar.moduleWidgets(root.moduleName) : [root]
+      var views = []
+      for (var i = 0; i < peers.length; i++) {
+        var peer = peers[i]
+        var groups = []
+        for (var j = 0; j < peer.workspaceGroups.length; j++) {
+          var group = peer.workspaceGroups[j]
+          groups.push({ id: group.id, name: group.name, label: group.label,
+            indicator: AppModel.workspaceIndicatorText(group.label,
+              group.id === peer.screenActiveWorkspaceId, peer.workspaceActiveDot),
+            addresses: group.windows.map(function(window) { return window.address }) })
+        }
+        views.push({ screen: peer.screenName, activeWorkspace: peer.screenActiveWorkspaceId,
+          groups: groups })
+      }
+      return JSON.stringify({ source: "events", connectionFailed: connection.connectionFailed,
+        screen: root.screenName, activeWorkspace: root.screenActiveWorkspaceId,
+        activeAddress: root.activeAddress, windows: root.windows.length,
+        routingReady: !!(root.windowRoutingState && root.windowRoutingState.initialized),
+        workspaceViews: views })
+    }
+    function toggle(desktopId: string): string { return root.toggleApp(desktopId) }
   }
 
   Connections {
     target: Hyprland
     function onRawEvent(event) {
+      connection.noteEvent(event.name, event.data)
       // openwindow, closewindow, movewindow, windowtitle, activewindow[v2].
       var name = String(event.name || "")
+      if (name === "closewindow")
+        root.windowRoutingState = AppModel.forgetClosedWindow(root.windowRoutingState, event.data)
       if (name.indexOf("window") !== -1) root.windowSerial++
-      if (name === "openwindow" || name.indexOf("windowtitle") === 0) {
-        workspaceAssignmentTimer.restart()
+      if (name === "moveworkspacev2" || name === "changeworkspaceid"
+          || (name === "workspacev2" && Hyprland.focusedMonitor && Hyprland.focusedMonitor.name === root.screenName)) {
+        Hyprland.refreshMonitors()
+        Hyprland.refreshWorkspaces()
       }
+      if (name.indexOf("workspace") !== -1) workspacePreviewTimer.restart()
     }
   }
 
@@ -438,12 +687,141 @@ BarWidget {
   GridLayout {
     id: layout
     anchors.fill: parent
-    columns: root.vertical ? 1 : Math.max(1, root.pinned.length + (root.showTrailing ? 1 : 0))
-    columnSpacing: root.vertical ? 0 : root.gap
-    rowSpacing: root.vertical ? root.gap : 0
+    columns: root.vertical ? 1 : Math.max(1, root.workspaceGroups.length + root.displaySlots.length)
+    columnSpacing: root.vertical ? 0 : root.showWorkspaceApps ? Style.space(root.workspaceGroupGap) : root.gap
+    rowSpacing: root.vertical ? root.showWorkspaceApps ? Style.space(root.workspaceGroupGap) : root.gap : 0
 
     Repeater {
-      model: root.pinned
+      model: root.workspaceGroups
+
+      Rectangle {
+        id: workspacePill
+        required property var modelData
+        readonly property var group: modelData
+        readonly property color foreground: root.bar ? root.bar.barForeground : "white"
+        readonly property bool active: root.screenActiveWorkspaceId === group.id
+        readonly property bool occupied: group.windows.length > 0
+
+        implicitWidth: occupied
+          ? root.vertical ? root.barSize - Style.space(4)
+            : Math.max(root.barSize - Style.space(4),
+              workspaceContents.implicitWidth + Style.space(root.workspacePillPadding) * 2)
+          : root.vertical ? root.barSize : Style.space(20)
+        implicitHeight: occupied
+          ? root.vertical ? workspaceContents.implicitHeight + Style.space(root.workspacePillPadding) * 2
+            : root.barSize - Style.space(4)
+          : root.barSize
+        radius: Math.min(root.workspacePillRadius, Math.min(width, height) / 2)
+        color: occupied
+          ? Qt.rgba(foreground.r, foreground.g, foreground.b,
+            active ? root.workspaceActiveOpacity : root.workspaceOccupiedOpacity)
+          : "transparent"
+
+        WidgetButton {
+          visible: !workspacePill.occupied
+          bar: root.bar
+          text: AppModel.workspaceIndicatorText(workspacePill.group.label,
+            workspacePill.active, root.workspaceActiveDot)
+          opacity: workspacePill.active ? 1 : 0.5
+          horizontalMargin: 6
+          verticalPadding: 6
+          fixedWidth: workspacePill.width
+          fixedHeight: workspacePill.height
+          onPressed: function(button) {
+            if (button === Qt.LeftButton) root.focusWorkspace(workspacePill.group)
+          }
+        }
+
+        GridLayout {
+          id: workspaceContents
+          anchors.centerIn: parent
+          columns: root.vertical ? 1 : 2
+          columnSpacing: Style.space(root.workspaceLabelGap)
+          rowSpacing: Style.space(root.workspaceLabelGap)
+          visible: workspacePill.occupied
+
+          Text {
+            visible: workspacePill.group.id > 0
+            text: AppModel.workspaceIndicatorText(workspacePill.group.label,
+              workspacePill.active, root.workspaceActiveDot)
+            Layout.minimumWidth: root.workspaceIconSize
+            Layout.preferredWidth: root.workspaceIconSize
+            Layout.maximumWidth: root.workspaceIconSize
+            Layout.minimumHeight: root.workspaceIconSize
+            Layout.preferredHeight: root.workspaceIconSize
+            Layout.maximumHeight: root.workspaceIconSize
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            color: workspacePill.foreground
+            opacity: workspacePill.active ? 1 : workspacePill.occupied ? 0.8 : 0.55
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+            font.bold: workspacePill.active
+            renderType: Text.NativeRendering
+          }
+
+          GridLayout {
+            columns: root.vertical ? 1 : Math.max(1,
+              workspacePill.group.windows.length + (workspacePill.group.overflow > 0 ? 1 : 0))
+            columnSpacing: Style.space(root.workspaceIconGap)
+            rowSpacing: Style.space(root.workspaceIconGap)
+
+            Repeater {
+              model: workspacePill.group.windows
+
+              Item {
+                id: workspaceApp
+                required property var modelData
+                readonly property var info: root.workspaceIconInfo(modelData)
+                implicitWidth: root.workspaceIconSize
+                implicitHeight: root.workspaceIconSize
+
+                Image {
+                  id: workspaceImage
+                  anchors.centerIn: parent
+                  width: root.workspaceIconSize
+                  height: root.workspaceIconSize
+                  sourceSize.width: root.workspaceIconSize * 3
+                  sourceSize.height: root.workspaceIconSize * 3
+                  source: workspaceApp.info.source
+                  fillMode: Image.PreserveAspectFit
+                  asynchronous: true
+                  smooth: true
+                  visible: status === Image.Ready
+                }
+
+                Text {
+                  anchors.centerIn: parent
+                  text: AppModel.fallbackInitial(workspaceApp.info.label)
+                  color: workspacePill.foreground
+                  font.pixelSize: root.workspaceIconSize
+                  visible: workspaceImage.status !== Image.Ready
+                }
+              }
+            }
+
+            Text {
+              visible: workspacePill.group.overflow > 0
+              text: "+" + workspacePill.group.overflow
+              color: workspacePill.foreground
+              font.pixelSize: Style.font.bodySmall
+            }
+          }
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          visible: workspacePill.occupied
+          acceptedButtons: Qt.LeftButton
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.focusWorkspace(workspacePill.group)
+        }
+      }
+    }
+
+    Repeater {
+      model: root.displaySlots
 
       WidgetButton {
         id: slot
@@ -498,7 +876,7 @@ BarWidget {
         Text {
           visible: iconImage.status !== Image.Ready
           anchors.centerIn: iconImage
-          text: slot.appLabel.substring(0, 1).toUpperCase()
+          text: AppModel.fallbackInitial(slot.appLabel)
           color: slot.focused ? slot.activeColor : slot.foreground
           font.family: slot.fontFamily
           font.pixelSize: Style.font.bodySmall
@@ -522,24 +900,6 @@ BarWidget {
       }
     }
 
-    WidgetButton {
-      id: trailing
-      visible: root.showTrailing
-      bar: root.bar
-      text: root.showAddButton ? "\uf067" : "\uf009"
-      fontSize: Style.font.bodySmall
-      hasVisualContent: root.showTrailing
-      pressable: root.showAddButton
-      // Sits at full strength while there is nothing pinned, so a fresh widget
-      // reads as an invitation rather than as decoration.
-      dimmed: root.pinned.length > 0 && !tooltipHovered
-      tooltipText: root.showAddButton
-        ? "Pin an app"
-        : "Taskbar: no apps pinned — add an \"apps\" list to this widget's shell.json entry"
-      fixedWidth: root.vertical ? root.barSize : root.slotSize
-      fixedHeight: root.vertical ? root.slotSize : root.barSize
 
-      onPressed: function(button) { if (root.showAddButton) root.promptAdd() }
-    }
   }
 }

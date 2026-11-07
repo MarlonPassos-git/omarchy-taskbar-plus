@@ -1,7 +1,7 @@
 .pragma library
 
-// Pure helpers for the taskbar widget: turning shell.json entries into pinned
-// app records, and deciding which open windows belong to which record.
+// Pure helpers for the taskbar widget: normalizing pins and workspace rules,
+// preserving settings edits, and deciding which windows belong to each record.
 //
 // Deliberately free of QML globals so it can stay a `.pragma library` shared
 // across every bar instance. The widget hands in plain window descriptors
@@ -33,13 +33,6 @@ function normalizeWorkspaceName(value) {
 function workspaceTarget(record) {
   var name = normalizeWorkspaceName(record && record.workspace)
   return name ? "name:" + name : ""
-}
-
-// Builds the visible workspace action with an icon matching its result.
-// Example: workspaceActionOption({ workspace: "Notes" }) returns the remove action.
-function workspaceActionOption(record) {
-  if (record && record.workspace) return "󰖭\tRemove dedicated workspace\tworkspace-off"
-  return "󰖮\tUse dedicated workspace\tworkspace-on"
 }
 
 function luaQuoted(value) {
@@ -87,19 +80,46 @@ function defaultPattern(desktopId) {
   return "\\b(" + escaped.join("|") + ")\\b"
 }
 
+// The pattern for one exact window class, as reported. Deliberately tighter
+// than defaultPattern: that one is loose on purpose, which is right for a pin
+// the user chose but would let two unrelated classes share an icon here.
+function exactPattern(value) {
+  return "^" + escapeRegex(value) + "$"
+}
+
+// Reverse-DNS window classes have a generic prefix; their useful first letter
+// is in the final component (org.omarchy.herdr -> H).
+function fallbackInitial(label) {
+  var text = String(label || "").trim()
+  if (/^(org|com|io|net|dev)\./i.test(text)) text = text.slice(text.lastIndexOf(".") + 1)
+  return text ? text.charAt(0).toUpperCase() : "?"
+}
+
 // An explicit `match` is used as a raw regex, deliberately without the word
 // boundaries the derived pattern adds. Auto-filled web app patterns end
 // mid-token (chrome-discord.com__channels_@me-Default), where a trailing \b
 // would never fire because "_" is a word character.
+// Compiled matchers live on the .pragma library scope, which lasts for the
+// process and is shared by every bar instance. Keyed on the pattern text, so
+// it never needs invalidating — the same pattern always compiles to the same
+// matcher. Safe to share one RegExp: there is no /g or /y flag, so .test()
+// never touches lastIndex.
+var compiledMatchers = {}
+
 function matcherFor(record) {
   var pattern = record.match ? String(record.match) : defaultPattern(record.desktopId)
   if (!pattern) return null
+  if (pattern in compiledMatchers) return compiledMatchers[pattern]
+
+  var compiled = null
   try {
-    return new RegExp(pattern, "i")
+    compiled = new RegExp(pattern, "i")
   } catch (e) {
     // A bad user regex should disable that one button, not break the bar.
-    return null
+    compiled = null
   }
+  compiledMatchers[pattern] = compiled
+  return compiled
 }
 
 // True when the derived pattern already covers this window class, meaning the
@@ -201,6 +221,188 @@ function windowsFor(record, windows) {
   return out
 }
 
+// Windows that no pinned record claims, grouped into one synthetic record per
+// application. The widget renders these after the pinned strip, so an app you
+// never pinned still gets an icon while it is open and loses it when its last
+// window closes — the way a Windows or macOS taskbar behaves.
+function unpinnedRecords(pinned, windows) {
+  var all = toArray(windows)
+  if (!all.length) return []
+
+  // Resolve each pinned matcher once rather than per window.
+  var pins = toArray(pinned)
+  var claims = []
+  for (var p = 0; p < pins.length; p++) {
+    claims.push({ record: pins[p], matcher: matcherFor(pins[p]) })
+  }
+
+  // Lowered identity -> the identity as the window actually reported it. The
+  // one map both de-duplicates and orders: its keys are already lowercased, so
+  // they sort without a comparator.
+  var byKey = {}
+  for (var i = 0; i < all.length; i++) {
+    var win = all[i]
+    var claimed = false
+    for (var c = 0; c < claims.length; c++) {
+      if (windowMatches(claims[c].record, claims[c].matcher, win)) {
+        claimed = true
+        break
+      }
+    }
+    if (claimed) continue
+
+    // appId is the Wayland identity a desktop entry is keyed on; cls is the
+    // fallback for clients that report only a class.
+    var identity = String(win.appId || win.cls || "")
+    if (!identity) continue
+    var key = identity.toLowerCase()
+    if (!(key in byKey)) byKey[key] = identity
+  }
+
+  // Sorted, because the compositor reorders its toplevel list as focus moves
+  // and an icon that changes place under the pointer is worse than no icon.
+  var keys = Object.keys(byKey).sort()
+  var out = []
+  for (var k = 0; k < keys.length; k++) {
+    var id = byKey[keys[k]]
+    // Built through normalizeApp so a synthetic record has exactly the shape a
+    // stored one does and the widget never has to ask which kind it is holding.
+    var record = normalizeApp({ desktopId: id, match: exactPattern(id) }, k)
+    if (!record) continue
+    // Not from shell.json: never written back. serialize() whitelists fields,
+    // so synthetic state cannot reach the config even by accident.
+    record.unpinned = true
+    // Namespaced so it cannot collide with a stored pin for the same id.
+    record.key = "unpinned:" + id
+    out.push(record)
+  }
+  return out
+}
+
+// True when any record matches on window titles. Titles change constantly, so
+// the widget only has to fold them into its change check when a record asked.
+function anyMatchTitle(records) {
+  var all = toArray(records)
+  for (var i = 0; i < all.length; i++) {
+    if (all[i] && all[i].matchTitle) return true
+  }
+  return false
+}
+
+// A cheap fingerprint of everything the unpinned set can depend on. Sorted, so
+// the compositor reordering its own list does not read as a change, and title
+// text is folded in only when some record matches on titles. Computing this
+// first is what keeps the continuous windowtitle events off the matcher pass.
+function windowFingerprint(windows, includeTitles) {
+  var all = toArray(windows)
+  var parts = []
+  for (var i = 0; i < all.length; i++) {
+    var win = all[i]
+    var part = String(win.appId || win.cls || "")
+    if (includeTitles) part += "\u0001" + String(win.title || "")
+    parts.push(part)
+  }
+  return parts.sort().join("\u0002")
+}
+
+// Whether two record lists name the same apps in the same order. Handing the
+// Repeater a fresh array tears down and rebuilds every icon, so the widget
+// only reassigns when this says something actually moved.
+function sameKeys(a, b) {
+  var left = toArray(a)
+  var right = toArray(b)
+  if (left.length !== right.length) return false
+  for (var i = 0; i < left.length; i++) {
+    if (left[i].key !== right[i].key) return false
+  }
+  return true
+}
+
+// Follow Omarchy's active workspace marker, with a numeric fallback setting.
+function workspaceIndicatorText(label, active, showActiveDot) {
+  if (active && showActiveDot) return "\uDB85\uDCFB"
+  return String(label)
+}
+
+// Persistent numeric slots followed by other open workspaces on this monitor.
+// Named app workspaces are included; special scratchpads are not.
+function workspacePreviewGroups(workspaces, windows, monitorName, maxIcons, slotIds) {
+  var allWorkspaces = toArray(workspaces)
+  var allWindows = toArray(windows)
+  var limit = Math.max(1, Math.min(20, Math.floor(Number(maxIcons) || 4)))
+  var groups = []
+  var seen = {}
+  var slots = toArray(slotIds)
+  if (!slots.length) slots = [1, 2, 3, 4, 5]
+
+  for (var s = 0; s < slots.length; s++) {
+    var slotId = Number(slots[s])
+    if (!Number.isInteger(slotId) || slotId < 1 || seen[slotId]) continue
+    seen[slotId] = true
+    groups.push({ id: slotId, name: String(slotId), label: localWorkspaceLabel(slotId), windows: [], overflow: 0 })
+  }
+
+  for (var i = 0; i < allWorkspaces.length; i++) {
+    var workspace = allWorkspaces[i]
+    if (!workspace) continue
+    var name = String(workspace.name || "")
+    if (!name || name.indexOf("special:") === 0) continue
+    if (monitorName && workspace.monitorName !== monitorName) continue
+
+    var open = []
+    for (var j = 0; j < allWindows.length; j++) {
+      var window = allWindows[j]
+      if (String(window.workspace || "") !== name) continue
+      // Repeater delegates must not retain live Hyprland QObject wrappers.
+      // Project to primitives before the compositor can destroy a toplevel;
+      // see omacom/omarchy#8547 for this crash class.
+      open.push({
+        address: String(window.address || ""),
+        appId: String(window.appId || ""),
+        cls: String(window.cls || ""),
+        title: String(window.title || ""),
+        workspace: name
+      })
+    }
+    var id = Number(workspace.id)
+    var group = {
+      id: id,
+      name: name,
+      label: id > 0 ? localWorkspaceLabel(id) : name,
+      windows: open.slice(0, limit),
+      overflow: Math.max(0, open.length - limit)
+    }
+    if (seen[id] && id > 0) {
+      for (var k = 0; k < groups.length; k++) {
+        if (groups[k].id === id) {
+          groups[k] = group
+          break
+        }
+      }
+    } else if (open.length || id > 0) {
+      groups.push(group)
+    }
+  }
+
+  groups.sort(function(a, b) {
+    if (a.id > 0 && b.id <= 0) return -1
+    if (a.id <= 0 && b.id > 0) return 1
+    return a.id > 0 && b.id > 0 ? a.id - b.id : a.name.localeCompare(b.name)
+  })
+  return groups
+}
+
+// In workspace mode, open apps already live inside their workspace pill.
+function launcherSlots(pinned, running, windows, workspaceMode) {
+  if (!workspaceMode) return toArray(pinned).concat(toArray(running))
+  var records = toArray(pinned)
+  var closed = []
+  for (var i = 0; i < records.length; i++) {
+    if (!windowsFor(records[i], windows).length) closed.push(records[i])
+  }
+  return closed
+}
+
 function workspaceMoves(records, windows, activeAddress) {
   var apps = toArray(records)
   var open = toArray(windows)
@@ -220,6 +422,48 @@ function workspaceMoves(records, windows, activeAddress) {
     }
   }
   return moves
+}
+
+// The caller supplies only authoritative complete snapshots. The first one
+// is a baseline; later snapshots retain pending identities and retire closed
+// addresses. Capture the rules at birth so edits cannot move existing windows.
+function trackNewWindows(state, rules, windows, activeAddress) {
+  var previous = state || { initialized: false, windows: {} }
+  var next = { initialized: true, windows: {} }
+  var open = toArray(windows)
+  var moves = []
+  for (var i = 0; i < open.length; i++) {
+    var window = open[i]
+    var address = String(window.address || "")
+    if (!address) continue
+    var tracked = previous.windows[address]
+    if (!tracked) tracked = { done: !previous.initialized, rules: toArray(rules).slice() }
+    if (!tracked.done) {
+      var applicable = null
+      for (var j = 0; j < tracked.rules.length; j++) {
+        var rule = tracked.rules[j]
+        if (workspaceTarget(rule) && windowMatches(rule, matcherFor(rule), window)) {
+          applicable = rule
+          break
+        }
+      }
+      if (applicable) {
+        moves = moves.concat(workspaceMoves([applicable], [window], activeAddress))
+        tracked = { done: true, rules: [] }
+      }
+    }
+    next.windows[address] = tracked
+  }
+  return { state: next, moves: moves }
+}
+
+// A close event may precede the next snapshot, and the compositor can reuse
+// that address immediately. Retire it without waiting for an empty snapshot.
+function forgetClosedWindow(state, address) {
+  if (!state) return state
+  var remaining = copyRecord(state.windows)
+  delete remaining[String(address || "").replace(/^0x/i, "")]
+  return { initialized: state.initialized, windows: remaining }
 }
 
 // Index of the window to focus. Without cycling that is always the first
@@ -247,14 +491,6 @@ function plausibleWindowClass(value) {
 
 // ------------------------------------------------------------------ editing
 
-function indexOfKey(records, key) {
-  var all = toArray(records)
-  for (var i = 0; i < all.length; i++) {
-    if (all[i] && all[i].key === key) return i
-  }
-  return -1
-}
-
 function hasDesktopId(records, desktopId) {
   var all = toArray(records)
   for (var i = 0; i < all.length; i++) {
@@ -263,31 +499,136 @@ function hasDesktopId(records, desktopId) {
   return false
 }
 
-// Move the entry at `index` by `delta` slots, clamped. Returns a new array.
-function movedRecords(records, index, delta) {
-  var all = toArray(records).slice()
-  var target = index + delta
-  if (index < 0 || index >= all.length) return all
-  if (target < 0 || target >= all.length) return all
-  var moved = all.splice(index, 1)[0]
-  all.splice(target, 0, moved)
-  return all
+// Explicit rules win over legacy pin workspaces, including custom match/exec
+// records without a desktop entry. Both collections use the same matcher.
+function effectiveWorkspaceRules(settings) {
+  var explicit = normalizeApps(settings && settings.workspaceRules)
+  var legacy = normalizeApps(settings && settings.apps)
+  var out = explicit.slice()
+  for (var i = 0; i < legacy.length; i++) {
+    if (!legacy[i].workspace) continue
+    var found = false
+    for (var j = 0; j < explicit.length; j++) {
+      if (explicit[j].key === legacy[i].key) { found = true; break }
+    }
+    if (!found) out.push(legacy[i])
+  }
+  return out
 }
 
-function updatedWorkspace(records, index, workspace) {
-  var all = toArray(records).slice()
-  if (index < 0 || index >= all.length || !all[index]) return all
-  var current = all[index]
-  var next = {}
-  for (var field in current) next[field] = current[field]
-  next.workspace = normalizeWorkspaceName(workspace)
-  all[index] = next
-  return all
+function copyRecord(value) {
+  var copy = {}
+  for (var key in value) copy[key] = value[key]
+  return copy
+}
+
+function copySettings(value) {
+  var copy = copyRecord(value)
+  delete copy.id
+  return copy
+}
+
+// Migrate before any edit, so removing a pin cannot discard its legacy rule
+// and clearing a rule cannot expose a legacy value again. Keep raw records
+// and unrelated settings intact rather than round-tripping through serialize.
+function migrateWorkspaceSettings(settings) {
+  var next = copySettings(settings || {})
+  var explicit = toArray(next.workspaceRules).slice()
+  var apps = toArray(next.apps)
+  var pins = []
+  for (var i = 0; i < apps.length; i++) {
+    var raw = apps[i]
+    var record = normalizeApp(raw, i)
+    if (!record || !record.workspace) { pins.push(raw); continue }
+    var found = false
+    for (var j = 0; j < explicit.length; j++) {
+      var rule = normalizeApp(explicit[j], j)
+      if (rule && rule.key === record.key) { found = true; break }
+    }
+    if (!found) explicit.push(copyRecord(raw))
+    var pin = copyRecord(raw)
+    delete pin.workspace
+    pins.push(pin)
+  }
+  next.apps = pins
+  next.workspaceRules = explicit
+  return next
+}
+
+function workspaceNameError(value) {
+  var text = String(value || "")
+  if (!text.trim() || /[\u0000-\u001f\u007f,]/.test(text))
+    return "workspace " + JSON.stringify(text) + ": expected a non-empty name without commas or control characters"
+  return ""
+}
+
+function appConfiguration(settings, desktopId) {
+  var rules = effectiveWorkspaceRules(settings)
+  var workspace = ""
+  for (var i = 0; i < rules.length; i++) {
+    if (rules[i].desktopId === desktopId) { workspace = rules[i].workspace; break }
+  }
+  return { pinned: hasDesktopId(normalizeApps(settings && settings.apps), desktopId),
+    ownWorkspace: !!workspace, workspace: workspace }
+}
+
+// Undefined controls mean preserve that state (CLI pin/workspace operations).
+// A complete panel edit supplies both controls and yields one settings object.
+function configureAppSettings(settings, desktopId, pinned, ownWorkspace, name, match) {
+  if (!desktopId) return { error: "desktopId: expected a non-empty desktop entry id" }
+  if (ownWorkspace === true) {
+    var error = workspaceNameError(name)
+    if (error) return { error: error }
+  }
+  var next = migrateWorkspaceSettings(settings)
+  var existing = null
+  var pins = []
+  for (var i = 0; i < next.apps.length; i++) {
+    var record = normalizeApp(next.apps[i], i)
+    if (record && record.desktopId === desktopId) {
+      existing = next.apps[i]
+      if (pinned !== false) pins.push(existing)
+    } else pins.push(next.apps[i])
+  }
+  var source = existing
+  if (!source) {
+    for (var r = 0; r < next.workspaceRules.length; r++) {
+      var savedRule = normalizeApp(next.workspaceRules[r], r)
+      if (savedRule && savedRule.desktopId === desktopId) { source = next.workspaceRules[r]; break }
+    }
+  }
+  var app = source && typeof source === "object" ? copyRecord(source) : { desktopId: desktopId }
+  delete app.workspace
+  if (!source && match) app.match = match
+  if (pinned === true && !existing) pins.push(Object.keys(app).length > 1 ? app : desktopId)
+  next.apps = pins
+  if (ownWorkspace !== undefined) {
+    var rules = []
+    var replaced = false
+    for (var j = 0; j < next.workspaceRules.length; j++) {
+      var rule = normalizeApp(next.workspaceRules[j], j)
+      if (rule && rule.desktopId === desktopId) {
+        if (ownWorkspace && !replaced) {
+          var updated = copyRecord(next.workspaceRules[j])
+          updated.workspace = normalizeWorkspaceName(name)
+          rules.push(updated)
+          replaced = true
+        }
+      } else rules.push(next.workspaceRules[j])
+    }
+    if (ownWorkspace && !replaced) {
+      var newRule = copyRecord(app)
+      newRule.workspace = normalizeWorkspaceName(name)
+      rules.push(newRule)
+    }
+    next.workspaceRules = rules
+  }
+  return { settings: next }
 }
 
 // Back to the shape shell.json wants. Entries carrying nothing but a desktop
 // id collapse to the bare string form, so hand-written configs stay readable
-// after the UI has edited them.
+// when exported through the list command.
 function serialize(records) {
   var all = toArray(records)
   var out = []
@@ -306,4 +647,41 @@ function serialize(records) {
     out.push(!decorated && record.desktopId ? record.desktopId : object)
   }
   return out
+}
+
+// Omarchy 4.5 assigns a persistent block of ten workspaces per monitor.
+function monitorWorkspaceBlocks(text) {
+  var blocks = {}
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var fields = lines[i].split("\t")
+    if (fields.length >= 3 && fields[1] && /^\d+$/.test(fields[0]))
+      blocks[fields[1]] = Number(fields[0])
+  }
+  return blocks
+}
+
+function monitorWorkspaceBlock(blocks, name, activeId) {
+  if (blocks[name] !== undefined) return blocks[name]
+  return activeId > 0 ? Math.floor((activeId - 1) / 10) : 0
+}
+
+function monitorWorkspaceSlots(block, configuredSlots) {
+  var slots = toArray(configuredSlots)
+  if (!slots.length) slots = [1, 2, 3, 4, 5]
+  return slots.filter(function(slot) {
+    return Number.isInteger(Number(slot)) && Number(slot) >= 1 && Number(slot) <= 10
+  }).map(function(slot) { return block * 10 + Number(slot) })
+}
+
+function localWorkspaceLabel(id) {
+  var slot = (id - 1) % 10 + 1
+  return slot === 10 ? "0" : String(slot)
+}
+
+function workspaceFocusExpression(group, block, monitorName) {
+  if (group.id > 0 && Math.floor((group.id - 1) / 10) === block)
+    return "o.workspaces.focus(" + ((group.id - 1) % 10 + 1) + ", " + luaQuoted(monitorName) + ")"
+  var target = group.id > 0 ? String(group.id) : "name:" + group.name
+  return "hl.dsp.focus({ workspace = " + luaQuoted(target) + " })"
 }

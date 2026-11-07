@@ -28,13 +28,37 @@
       "runningIndicator": true,
       "dimWhenClosed": true,
       "cycleWindows": true,
-      "showAddButton": true
+      "showRunningApps": true,
+      "showWorkspaceApps": true,
+      "workspaceActiveDot": true,
+      "workspaceMaxIcons": 4,
+      "workspaceIconSize": 16,
+      "workspaceGroupGap": 5,
+      "workspacePillPadding": 8,
+      "workspaceLabelGap": 7,
+      "workspaceIconGap": 5,
+      "workspacePillRadius": 9,
+      "workspaceActiveOpacity": 0.26,
+      "workspaceOccupiedOpacity": 0.1,
+      "workspaceSlotsByMonitor": {},
+      "workspaceRules": [],
+      "showAppSettingsButton": true
     },
     "schema": [
       {
         "key": "apps",
         "type": "array",
         "label": "Pinned apps"
+      },
+      {
+        "key": "workspaceRules",
+        "type": "array",
+        "label": "Workspace rules"
+      },
+      {
+        "key": "showAppSettingsButton",
+        "type": "bool",
+        "label": "Show app settings button in Apps menu"
       },
       {
         "key": "iconSize",
@@ -62,9 +86,64 @@
         "label": "Re-clicking a focused app cycles its windows"
       },
       {
-        "key": "showAddButton",
+        "key": "showRunningApps",
         "type": "bool",
-        "label": "Show the + button for pinning apps"
+        "label": "Show unpinned open apps when workspace pills are off"
+      },
+      {
+        "key": "showWorkspaceApps",
+        "type": "bool",
+        "label": "Show workspace pills with open app icons"
+      },
+      {
+        "key": "workspaceActiveDot",
+        "type": "bool",
+        "label": "Show a dot instead of the active workspace number"
+      },
+      {
+        "key": "workspaceMaxIcons",
+        "type": "number",
+        "label": "Maximum icons per workspace"
+      },
+      {
+        "key": "workspaceIconSize",
+        "type": "number",
+        "label": "Workspace app icon size (px)"
+      },
+      {
+        "key": "workspaceGroupGap",
+        "type": "number",
+        "label": "Gap between workspace indicators (px)"
+      },
+      {
+        "key": "workspacePillPadding",
+        "type": "number",
+        "label": "Workspace pill horizontal padding (px)"
+      },
+      {
+        "key": "workspaceLabelGap",
+        "type": "number",
+        "label": "Gap between workspace number and icons (px)"
+      },
+      {
+        "key": "workspaceIconGap",
+        "type": "number",
+        "label": "Gap between workspace app icons (px)"
+      },
+      {
+        "key": "workspacePillRadius",
+        "type": "number",
+        "label": "Workspace pill corner radius (px)"
+      },
+      {
+        "key": "workspaceActiveOpacity",
+        "type": "number",
+        "label": "Active workspace pill fill opacity (0 to 1)"
+      },
+      {
+        "key": "workspaceOccupiedOpacity",
+        "type": "number",
+        "label": "Occupied workspace pill fill opacity (0 to 1)"
       }
     ]
   }
