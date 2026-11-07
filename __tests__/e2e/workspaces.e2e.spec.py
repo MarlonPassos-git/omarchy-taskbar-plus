@@ -21,7 +21,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ID = "io.github.joeyvigil.taskbar"
-PLUGIN_FILES = ("manifest.json", "BarWidget.qml", "AppModel.js",
+PLUGIN_FILES = ("manifest.json", "BarWidget.qml", "AppModel.js", "NativeApps.qml",
                 "HyprlandConnection.qml", "HyprlandSnapshot.js", "LICENSE")
 MONITORS = ("DP-1", "HDMI-A-1")
 SESSION = """set -euo pipefail
