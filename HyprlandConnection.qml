@@ -7,11 +7,19 @@ Item {
   visible: false
   property string eventSocketPath: ""
   property bool monitoringEnabled: false
+  property bool routingEnabled: false
+  property int querySerial: 0
+  onRoutingEnabledChanged: {
+    querySerial++
+    eventQueryTimer.stop()
+    if (routingEnabled) eventQueryTimer.restart()
+  }
   property bool connectionFailed: false
   property int eventSerial: 0
   property var nativeEvents: []
   property var pendingEvents: []
   signal snapshotRead(var value)
+  Component.onCompleted: { if (root.routingEnabled) eventQueryTimer.restart() }
 
   onMonitoringEnabledChanged: {
     root.nativeEvents = []
@@ -42,7 +50,11 @@ Item {
 
   function noteEvent(name, data) {
     root.eventSerial++
-    eventQueryTimer.restart()
+    // Focus and unrelated compositor events cannot introduce routing candidates.
+    if (root.routingEnabled && /^(openwindow|closewindow|movewindow(?:v2)?|windowtitle(?:v2)?)$/.test(String(name))) {
+      root.querySerial++
+      eventQueryTimer.restart()
+    }
     if (!root.monitoringEnabled || root.connectionFailed) return
     root.pruneNativeEvents()
     var line = String(name || "") + ">>" + String(data || "")
@@ -100,23 +112,23 @@ Item {
   Timer {
     id: eventQueryTimer
     interval: 60
-    onTriggered: { if (!routingQuery.running) routingQuery.running = true }
+    onTriggered: { if (root.routingEnabled && !routingQuery.running) routingQuery.running = true }
   }
 
   // Complete snapshots are still needed to baseline and route new windows.
   // Query at startup and after native events only; never poll or render them.
   Process {
     id: routingQuery
-    running: true
     property string output: ""
     property int serialAtStart: 0
-    onStarted: { output = ""; serialAtStart = root.eventSerial }
+    onStarted: { output = ""; serialAtStart = root.querySerial }
     command: ["timeout", "2", "bash", "-c",
       "set -e; printf '['; hyprctl -j clients; printf ','; hyprctl -j workspaces; "
       + "printf ','; hyprctl -j monitors; printf ','; hyprctl -j activewindow; printf ']'" ]
     stdout: StdioCollector { onStreamFinished: routingQuery.output = this.text }
     onExited: function(exitCode, exitStatus) {
-      if (serialAtStart !== root.eventSerial) { eventQueryTimer.restart(); return }
+      if (!root.routingEnabled) return
+      if (serialAtStart !== root.querySerial) { eventQueryTimer.restart(); return }
       if (exitCode !== 0) return
       try {
         root.snapshotRead(HyprlandSnapshot.parse(routingQuery.output))

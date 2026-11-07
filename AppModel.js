@@ -685,3 +685,17 @@ function workspaceFocusExpression(group, block, monitorName) {
   var target = group.id > 0 ? String(group.id) : "name:" + group.name
   return "hl.dsp.focus({ workspace = " + luaQuoted(target) + " })"
 }
+
+// Reconcile stable keys without replacing delegates that remain visible.
+function syncKeys(model, keys) {
+  for (var i = 0; i < keys.length; i++) {
+    if (i < model.count && model.get(i).itemKey === keys[i]) continue
+    var found = -1
+    for (var j = i + 1; j < model.count; j++) {
+      if (model.get(j).itemKey === keys[i]) { found = j; break }
+    }
+    if (found >= 0) model.move(found, i, 1)
+    else model.insert(i, { itemKey: keys[i] })
+  }
+  if (model.count > keys.length) model.remove(keys.length, model.count - keys.length)
+}

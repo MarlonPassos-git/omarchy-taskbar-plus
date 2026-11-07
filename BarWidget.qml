@@ -25,6 +25,31 @@ BarWidget {
 
   readonly property var workspaceRules: AppModel.effectiveWorkspaceRules(root.settings)
   property var windowRoutingState: null
+  readonly property bool primary: root.bar && (typeof root.bar.moduleWidgets !== "function"
+    || root.bar.moduleWidgets(root.moduleName)[0] === root)
+  function peers() {
+    return root.bar && typeof root.bar.moduleWidgets === "function"
+      ? root.bar.moduleWidgets(root.moduleName) : [root]
+  }
+  onPrimaryChanged: {
+    root.windowRoutingState = null
+    Qt.callLater(root.shareIconIndex)
+  }
+
+  ListModel { id: workspaceModel }
+  ListModel { id: launcherModel }
+  onWorkspaceGroupsChanged: AppModel.syncKeys(workspaceModel, root.workspaceGroups.map(function(group) { return String(group.id) }))
+  onDisplaySlotsChanged: AppModel.syncKeys(launcherModel, root.displaySlots.map(function(record) { return record.key }))
+  function workspaceGroup(key) {
+    for (var i = 0; i < root.workspaceGroups.length; i++)
+      if (String(root.workspaceGroups[i].id) === key) return root.workspaceGroups[i]
+    return null
+  }
+  function launcherRecord(key) {
+    for (var i = 0; i < root.displaySlots.length; i++)
+      if (root.displaySlots[i].key === key) return root.displaySlots[i]
+    return null
+  }
 
   readonly property var pinned: AppModel.normalizeApps(root.setting("apps", []))
   readonly property int iconSize: Math.max(8, root.setting("iconSize", 17))
@@ -122,6 +147,7 @@ BarWidget {
   onWorkspaceSlotIdsChanged: workspacePreviewTimer.restart()
   onScreenNameChanged: workspacePreviewTimer.restart()
   Component.onCompleted: {
+    Qt.callLater(root.shareIconIndex)
     root.refreshUnpinned()
     root.refreshDisplaySlots(true)
     workspacePreviewTimer.restart()
@@ -231,6 +257,11 @@ BarWidget {
     var signature = parts.join("|")
     if (signature === root.workspaceGroupSignature) return
     root.workspaceGroupSignature = signature
+    // Keep unchanged window arrays stable so inner icon delegates survive too.
+    for (var k = 0; k < next.length; k++) {
+      var previous = root.workspaceGroup(String(next[k].id))
+      if (previous && JSON.stringify(previous) === JSON.stringify(next[k])) next[k] = previous
+    }
     root.workspaceGroups = next
   }
 
@@ -346,6 +377,16 @@ BarWidget {
     root.pendingCount++
   }
 
+  function shareIconIndex() {
+    var peers = root.peers()
+    if (!peers.length) return
+    var owner = peers[0]
+    for (var i = 1; i < peers.length; i++) {
+      peers[i].iconIndex = owner.iconIndex
+      peers[i].iconSerial = owner.iconSerial
+    }
+  }
+
   function finishIconScan() {
     // An empty result means the scan was killed by its deadline or found
     // nothing. Keep whatever the previous scan produced rather than blanking
@@ -353,6 +394,7 @@ BarWidget {
     if (root.pendingCount > 0) {
       root.iconIndex = root.pendingIcons
       root.iconSerial++
+      root.shareIconIndex()
     }
     root.pendingIcons = null
     root.pendingCount = 0
@@ -572,8 +614,8 @@ BarWidget {
   // never accumulated in memory.
   Process {
     id: iconScan
-    running: true
-    command: ["bash", "-lc",
+    running: root.primary
+    command: ["bash", "-c",
       'dirs="$HOME/.icons $HOME/.local/share/icons";'
       + ' IFS=":"; for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do dirs="$dirs $d/icons"; done; unset IFS;'
       + ' { for ext in svg png; do'
@@ -593,8 +635,9 @@ BarWidget {
   HyprlandConnection {
     id: connection
     eventSocketPath: Hyprland.eventSocketPath
-    monitoringEnabled: root.bar && (typeof root.bar.moduleWidgets !== "function"
-      || root.bar.moduleWidgets(root.moduleName)[0] === root)
+    monitoringEnabled: root.primary
+    routingEnabled: root.primary && root.workspaceRules.length > 0
+    onRoutingEnabledChanged: root.windowRoutingState = null
     onSnapshotRead: function(snapshot) {
       if (!root.bar) return
       var peers = typeof root.bar.moduleWidgets === "function"
@@ -692,12 +735,12 @@ BarWidget {
     rowSpacing: root.vertical ? root.showWorkspaceApps ? Style.space(root.workspaceGroupGap) : root.gap : 0
 
     Repeater {
-      model: root.workspaceGroups
+      model: workspaceModel
 
       Rectangle {
         id: workspacePill
-        required property var modelData
-        readonly property var group: modelData
+        required property string itemKey
+        readonly property var group: root.workspaceGroup(itemKey) || ({ id: 0, windows: [], overflow: 0, label: "" })
         readonly property color foreground: root.bar ? root.bar.barForeground : "white"
         readonly property bool active: root.screenActiveWorkspaceId === group.id
         readonly property bool occupied: group.windows.length > 0
@@ -821,11 +864,12 @@ BarWidget {
     }
 
     Repeater {
-      model: root.displaySlots
+      model: launcherModel
 
       WidgetButton {
         id: slot
-        required property var modelData
+        required property string itemKey
+        readonly property var modelData: root.launcherRecord(itemKey) || ({})
 
         readonly property var matched: AppModel.windowsFor(modelData, root.windows)
         readonly property bool running: matched.length > 0
