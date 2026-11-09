@@ -23,6 +23,8 @@ The test reads the installed compatibility configuration from
 file and the current checkout's plugin into the guest, without changing either
 host installation. The config must implement the `DP-1: 1–5`,
 `HDMI-A-1: 6–0` layout over Omarchy's per-monitor blocks.
+The repository version is `scripts/legacy-workspaces.lua`; pass
+`--workspace-config scripts/legacy-workspaces.lua` to test it before installing.
 
 Once downloaded, omit `--download-image` for an offline run:
 
@@ -76,6 +78,18 @@ that VNC port for its own VM display.
    in for keyboard input.
 7. Reload Hyprland, restart the complete shell and repeat those keyboard and
    bar checks. The migrated window must survive.
+8. After migration and reload checks, create occupied numeric workspaces
+   outside each monitor's configured range. Without another reload, verify
+   that each window stays on its monitor, moves into a free reachable slot,
+   and that the bar returns to its configured numeric range. This protects
+   against workspaces created later by native navigation or applications.
+9. Empty the guest's monitor state file and open real Foot windows in the
+   named workspaces `PrettyZap` and `Obsidian`, one per monitor. Both bars must
+   retain their numeric ranges and show the named workspace's window icon.
+10. Restore only the physical identities in the state file, leaving connector
+   fields empty. Restart the shell while both named workspaces are active;
+   verify the same numeric ranges and named workspaces without duplicate
+   numbers. Restore the original guest state file afterward.
 
 `state` IPC exposes `workspaceViews`, with each mounted widget's screen,
 active workspace and the groups used by its delegates. This makes assertions
@@ -103,6 +117,13 @@ both bar views and all 40 keyboard cases passed. Running the regression with
 the pre-fix configuration failed at the expected workspace migration check.
 The same 40 cases also passed with `--watch`, with both headless monitors
 visible in the live player and the temporary VM removed after completion.
+
+On 2026-11-07, the runtime workspace regression failed against the previously
+installed compatibility config: a newly created right-hand local workspace 1
+remained outside the configured range. With `scripts/legacy-workspaces.lua`,
+the same regression passed on both monitors, including window/monitor/focus
+preservation and unique numeric bar labels. The full run also passed the 40
+keyboard cases and named-workspace checks.
 
 ## Upstream ecosystem and previous POC
 

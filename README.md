@@ -29,6 +29,16 @@ slots remain visible, with other open workspaces and dedicated named app
 workspaces included. `workspaceSlotsByMonitor` selects the local slots shown persistently on each
 monitor. This installation uses `1–5` on DP-1 and `6–0` on HDMI-A-1, paired
 with the global shortcuts in `~/.config/hypr/legacy_workspaces.lua`.
+The compatibility configuration is tracked in `scripts/legacy-workspaces.lua`.
+It also normalizes numeric workspaces created or moved during the session,
+keeping their windows and monitor while a slot in the configured range is free.
+If all five destination IDs are occupied, it preserves the extra workspace
+instead of overwriting another one.
+If the state file omits or changes a connector, the bar uses the monitor's
+unique physical identity. Named workspaces such as `PrettyZap` or `Obsidian`
+keep their names and the same numeric slots alongside them. If the state file
+is unavailable, each widget retains its last known monitor block until a new
+assignment or numeric workspace is available.
 
 ## Features
 
