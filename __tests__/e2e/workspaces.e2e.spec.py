@@ -432,6 +432,67 @@ def runtime_workspace_regression(vm):
     vm.capture("runtime-workspaces")
 
 
+def named_workspace_regression(vm):
+    print("Checking named workspaces with missing connector mappings…", flush=True)
+    owned_blocks = blocks(vm)
+    names = {"DP-1": "PrettyZap", "HDMI-A-1": "Obsidian"}
+    expected_ids = {
+        monitor: [owned_blocks[monitor] * 10 + slot for slot in slots]
+        for monitor, slots in {"DP-1": range(1, 6), "HDMI-A-1": range(6, 11)}.items()
+    }
+    state_path = '"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-workspaces"'
+    original = vm.run("cat " + state_path)
+
+    def write_state(content):
+        vm.run("printf %s " + shlex.quote(content) + " >" + state_path)
+
+    def named_views_ready():
+        mounted = views(vm)
+        if set(mounted) != set(MONITORS):
+            return False
+        for monitor, name in names.items():
+            view = mounted[monitor]
+            numeric = [group["id"] for group in view["groups"] if group["id"] > 0]
+            named = next((group for group in view["groups"] if group["name"] == name), None)
+            if numeric != expected_ids[monitor] or named is None:
+                return False
+            if view["activeWorkspace"] != named["id"] or not named["addresses"]:
+                return False
+        return True
+
+    try:
+        # Both widgets have already seen numeric workspaces. Losing the state
+        # file must not make a named workspace switch either to block zero.
+        write_state("")
+        for monitor, name in names.items():
+            vm.focus_monitor(monitor)
+            vm.lua('hl.dispatch(hl.dsp.focus({workspace=' + json.dumps("name:" + name) + '}))')
+            vm.run("setsid foot --app-id=" + shlex.quote("taskbar-e2e-named-" + monitor)
+                   + ' sh -c "exec sleep infinity" >/tmp/taskbar-e2e/named-'
+                   + monitor + '.log 2>&1 </dev/null &')
+            wait_for(f"window in named workspace {name}", lambda: any(
+                client["class"] == "taskbar-e2e-named-" + monitor and client["workspace"]["name"] == name
+                for client in vm.data("hyprctl -j clients")))
+        wait_for("named workspaces retain each monitor's numeric slots without a state file", named_views_ready)
+        check(True, "entering named workspaces preserves numeric slots and app icons on both monitors")
+        vm.capture("named-no-state")
+
+        # Restart while both monitors show named workspaces: the widget must
+        # resolve physical identities without a numeric workspace or cache.
+        rows = []
+        for line in original.splitlines():
+            fields = line.split("\t")
+            fields[1] = ""
+            rows.append("\t".join(fields))
+        write_state("\n".join(rows) + "\n")
+        vm.run("omarchy restart shell", timeout=90)
+        wait_for("named workspace cold start with identity-only monitor mappings", named_views_ready, 45)
+        check(True, "cold restart resolves monitor identities and preserves named workspaces without duplicate numbers")
+        vm.capture("named-after-restart")
+    finally:
+        write_state(original)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image-dir", type=Path, required=True,
@@ -471,6 +532,7 @@ def main():
             vm.start_preview()
         regression(vm)
         runtime_workspace_regression(vm)
+        named_workspace_regression(vm)
         evidence["result"] = "passed"
     except (Exception, KeyboardInterrupt) as error:
         evidence.update(result="failed", error=str(error))
