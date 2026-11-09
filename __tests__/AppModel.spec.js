@@ -60,15 +60,13 @@ test("builds a named workspace selector", () => {
   assert.equal(AppModel.workspaceTarget({ workspace: "" }), "")
 })
 
-test("builds workspace actions with window icons", () => {
-  assert.equal(
-    AppModel.workspaceActionOption({ workspace: "Obsidian" }),
-    "󰖭\tRemove dedicated workspace\tworkspace-off"
-  )
-  assert.equal(
-    AppModel.workspaceActionOption({ workspace: "" }),
-    "󰖮\tUse dedicated workspace\tworkspace-on"
-  )
+test("reads named workspace assignments independently of pins", () => {
+  const settings = { apps: [], workspaceRules: [{ desktopId: "obsidian", workspace: "Obsidian" }] }
+
+  assert.deepEqual(JSON.parse(JSON.stringify(AppModel.appConfiguration(settings, "obsidian"))),
+    { pinned: false, ownWorkspace: true, workspace: "Obsidian" })
+  assert.deepEqual(JSON.parse(JSON.stringify(AppModel.appConfiguration(settings, "YouTube"))),
+    { pinned: false, ownWorkspace: false, workspace: "" })
 })
 
 test("plans every matching window into the app workspace", () => {
@@ -89,15 +87,16 @@ test("plans every matching window into the app workspace", () => {
 })
 
 test("updates workspace assignment without mutating the pin", () => {
-  const records = AppModel.normalizeApps([{ desktopId: "obsidian", match: "Obsidian" }])
+  const settings = { apps: [{ desktopId: "obsidian", match: "Obsidian" }] }
 
-  const enabled = AppModel.updatedWorkspace(records, 0, "  Obsidian  ")
-  const disabled = AppModel.updatedWorkspace(enabled, 0, "")
+  const enabled = AppModel.configureAppSettings(settings, "obsidian", undefined, true, "  Obsidian  ").settings
+  const disabled = AppModel.configureAppSettings(enabled, "obsidian", undefined, false, "").settings
 
-  assert.equal(records[0].workspace, "")
-  assert.equal(enabled[0].workspace, "Obsidian")
-  assert.equal(enabled[0].match, "Obsidian")
-  assert.equal(disabled[0].workspace, "")
+  assert.equal(settings.apps[0].workspace, undefined)
+  assert.equal(AppModel.appConfiguration(enabled, "obsidian").workspace, "Obsidian")
+  assert.equal(enabled.apps[0].match, "Obsidian")
+  assert.equal(AppModel.appConfiguration(disabled, "obsidian").workspace, "")
+  assert.equal(AppModel.appConfiguration(disabled, "obsidian").pinned, true)
 })
 
 test("serializes the workspace assignment with the pinned app", () => {
