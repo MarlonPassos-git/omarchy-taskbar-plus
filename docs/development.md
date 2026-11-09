@@ -48,6 +48,21 @@ Run the complete test suite with:
 ./bin/test
 ```
 
+To check the installed desktop after login or a shell restart, run:
+
+```bash
+./bin/test-installed
+```
+
+This opt-in integration test reads `~/.config/omarchy/shell.json` and queries
+the running shell and Hyprland without changing them. It checks that the
+taskbar remains in the saved layout, is enabled and visible on every connected
+monitor, and shows the active workspace and configured numeric slots. It is
+skipped by `bin/test`, which must also run without a desktop session.
+If it reports a missing layout entry, restore that entry from a configuration
+backup, including its pins and workspace rules; restarting the shell alone
+cannot recover settings removed from the saved file.
+
 For the workspace keyboard regression in a disposable Omarchy 4.5+ VM, see
 [the VM acceptance test](vm-poc.md).
 
