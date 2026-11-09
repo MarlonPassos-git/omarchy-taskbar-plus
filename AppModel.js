@@ -654,19 +654,32 @@ function serialize(records) {
 
 // Omarchy 4.5 assigns a persistent block of ten workspaces per monitor.
 function monitorWorkspaceBlocks(text) {
-  var blocks = {}
+  var blocks = { connectors: {}, identities: {} }
   var lines = String(text || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
     var fields = lines[i].split("\t")
-    if (fields.length >= 3 && fields[1] && /^\d+$/.test(fields[0]))
-      blocks[fields[1]] = Number(fields[0])
+    if (fields.length < 3 || !/^\d+$/.test(fields[0])) continue
+    var block = Number(fields[0])
+    if (fields[1]) blocks.connectors[fields[1]] = block
+    if (!fields[2]) continue
+    // Omarchy suffixes indistinguishable displays with " #2", " #3", etc.
+    // Their shared description cannot identify a connector on its own.
+    var description = fields[2].replace(/ #\d+$/, "")
+    blocks.identities[description] = blocks.identities[description] === undefined ? block : null
   }
   return blocks
 }
 
-function monitorWorkspaceBlock(blocks, name, activeId) {
-  if (blocks[name] !== undefined) return blocks[name]
-  return activeId > 0 ? Math.floor((activeId - 1) / 10) : 0
+// The file can retain a physical identity with an empty/old connector. Prefer
+// that assignment, then a numeric workspace, then this monitor's last block;
+// named workspace IDs are negative and cannot identify a numeric block.
+function monitorWorkspaceBlock(blocks, name, activeId, description, previousBlock) {
+  var connectors = blocks.connectors || {}
+  var identities = blocks.identities || {}
+  if (connectors[name] !== undefined) return connectors[name]
+  if (description && typeof identities[description] === "number") return identities[description]
+  if (activeId > 0) return Math.floor((activeId - 1) / 10)
+  return Number.isInteger(previousBlock) && previousBlock >= 0 ? previousBlock : 0
 }
 
 function monitorWorkspaceSlots(block, configuredSlots) {

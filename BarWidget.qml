@@ -80,8 +80,19 @@ BarWidget {
   readonly property real workspaceActiveOpacity: root.boundedSetting("workspaceActiveOpacity", 0.26, 0, 1)
   readonly property real workspaceOccupiedOpacity: root.boundedSetting("workspaceOccupiedOpacity", 0.10, 0, 1)
   property var monitorBlocks: ({})
-  readonly property int workspaceBlock: AppModel.monitorWorkspaceBlock(
-    root.monitorBlocks, root.screenName, root.screenActiveWorkspaceId)
+  property var knownWorkspaceBlocks: ({})
+  property int workspaceBlock: 0
+  onMonitorBlocksChanged: root.refreshWorkspaceBlock()
+  onScreenDescriptionChanged: root.refreshWorkspaceBlock()
+  onScreenActiveWorkspaceIdChanged: root.refreshWorkspaceBlock()
+
+  function refreshWorkspaceBlock() {
+    if (!root.screenName) return
+    var block = AppModel.monitorWorkspaceBlock(root.monitorBlocks, root.screenName,
+      root.screenActiveWorkspaceId, root.screenDescription, root.knownWorkspaceBlocks[root.screenName])
+    root.knownWorkspaceBlocks[root.screenName] = block
+    root.workspaceBlock = block
+  }
   readonly property var workspaceSlotsByMonitor: root.setting("workspaceSlotsByMonitor", {})
   readonly property var workspaceSlotIds: AppModel.monitorWorkspaceSlots(
     root.workspaceBlock, root.workspaceSlotsByMonitor[root.screenName])
@@ -154,8 +165,12 @@ BarWidget {
   onUnpinnedAppsChanged: root.refreshDisplaySlots(false)
   onWorkspaceMaxIconsChanged: workspacePreviewTimer.restart()
   onWorkspaceSlotIdsChanged: workspacePreviewTimer.restart()
-  onScreenNameChanged: workspacePreviewTimer.restart()
+  onScreenNameChanged: {
+    root.refreshWorkspaceBlock()
+    workspacePreviewTimer.restart()
+  }
   Component.onCompleted: {
+    root.refreshWorkspaceBlock()
     Qt.callLater(root.shareIconIndex)
     root.refreshUnpinned()
     root.refreshDisplaySlots(true)
@@ -218,15 +233,20 @@ BarWidget {
     var hostWindow = root.QsWindow ? root.QsWindow.window : null
     return hostWindow && hostWindow.screen ? String(hostWindow.screen.name || "") : ""
   }
-  readonly property int screenActiveWorkspaceId: {
+  readonly property var screenMonitor: {
     var monitors = Hyprland.monitors ? Hyprland.monitors.values : []
     for (var i = 0; i < monitors.length; i++) {
       var monitor = monitors[i]
       if (!monitor || String(monitor.name || "") !== root.screenName) continue
-      return monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
+      return monitor
     }
-    return Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 0
+    return null
   }
+  readonly property string screenDescription: root.screenMonitor
+    ? String(root.screenMonitor.description || root.screenMonitor.name || "") : ""
+  readonly property int screenActiveWorkspaceId: root.screenMonitor
+    ? root.screenMonitor.activeWorkspace ? root.screenMonitor.activeWorkspace.id : 0
+    : Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 0
 
   function workspaceDescriptors() {
     var all = Hyprland.workspaces ? Hyprland.workspaces.values : []
