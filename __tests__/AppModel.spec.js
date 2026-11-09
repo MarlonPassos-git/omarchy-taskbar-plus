@@ -155,3 +155,55 @@ test("preserves the legacy 1-5 left and 6-0 right layout over native blocks", ()
   assert.deepEqual(Array.from(AppModel.monitorWorkspaceSlots(0, [6,7,8,9,10])), [6,7,8,9,10])
   assert.deepEqual(Array.from(AppModel.monitorWorkspaceSlots(0, [6,7,8,9,10]), AppModel.localWorkspaceLabel), ["6","7","8","9","0"])
 })
+
+test("keeps the monitor's numeric slots on named workspaces when connectors are absent", () => {
+  const blocks = AppModel.monitorWorkspaceBlocks("0\t\tLG Full HD\n1\t\tLG Wide\n")
+  const workspaces = [
+    { id: 11, name: "11", monitorName: "DP-1" },
+    { id: 13, name: "13", monitorName: "DP-1" },
+    { id: 6, name: "6", monitorName: "HDMI-A-1" }
+  ]
+  for (const [index, name] of ["PrettyZap", "Obsidian", "YouTube", "ChatGPT"].entries()) {
+    const named = { id: -1337 - index, name, monitorName: "DP-1" }
+    const block = AppModel.monitorWorkspaceBlock(blocks, "DP-1", named.id, "LG Wide")
+    const slots = AppModel.monitorWorkspaceSlots(block, [1, 2, 3, 4, 5])
+    const groups = AppModel.workspacePreviewGroups([...workspaces, named], [
+      { address: "editor", workspace: "11" },
+      { address: "browser", workspace: "13" },
+      { address: "named-app", workspace: name }
+    ], "DP-1", 4, slots)
+
+    assert.deepEqual(Array.from(groups, group => group.id), [11, 12, 13, 14, 15, named.id], name)
+    assert.deepEqual(Array.from(groups, group => group.label), ["1", "2", "3", "4", "5", name], name)
+    assert.equal(groups[5].windows[0].address, "named-app")
+    assert.equal(AppModel.workspaceFocusExpression(groups[5], block, "DP-1"),
+      `hl.dsp.focus({ workspace = "name:${name}" })`)
+  }
+  const rightBlock = AppModel.monitorWorkspaceBlock(blocks, "HDMI-A-1", -1341, "LG Full HD")
+  assert.deepEqual(Array.from(AppModel.monitorWorkspaceSlots(rightBlock, [6, 7, 8, 9, 10])), [6, 7, 8, 9, 10])
+})
+
+test("resolves a monitor's saved identity after a connector changes, even at a named-workspace cold start", () => {
+  const blocks = AppModel.monitorWorkspaceBlocks("0\tHDMI-A-1\tLG Full HD\n1\tDP-1\tLG Wide\n")
+
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-2", -1337, "LG Wide"), 1)
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-2", 3, "LG Wide"), 1)
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "HDMI-A-2", -1338, "LG Full HD", 1), 0)
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-1", -1337, "LG Full HD", 0), 1)
+})
+
+test("retains the last known monitor block when the state file is unavailable on a named workspace", () => {
+  const blocks = AppModel.monitorWorkspaceBlocks("")
+
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-1", -1337, "LG Wide", 1), 1)
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "HDMI-A-1", -1338, "LG Full HD", 0), 0)
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-1", 23, "LG Wide", 1), 2)
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-1", -1337, "LG Wide"), 0)
+})
+
+test("does not borrow another block from an ambiguous physical monitor description", () => {
+  const blocks = AppModel.monitorWorkspaceBlocks("0\tDP-1\tIdentical LG\n1\t\tIdentical LG #2\n")
+
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-1", -1337, "Identical LG", 1), 0)
+  assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-2", -1338, "Identical LG", 1), 1)
+})
