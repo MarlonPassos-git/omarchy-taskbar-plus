@@ -389,6 +389,49 @@ def regression(vm):
     vm.capture("after-restart")
 
 
+def runtime_workspace_regression(vm):
+    owned_blocks = blocks(vm)
+    for monitor, invalid_slot, valid_slots in (
+        ("HDMI-A-1", 1, range(6, 11)), ("DP-1", 6, range(1, 6))
+    ):
+        invalid_id = owned_blocks[monitor] * 10 + invalid_slot
+        app_id = "taskbar-e2e-runtime-" + monitor
+        vm.focus_monitor(monitor)
+        vm.run('setsid foot --app-id=' + shlex.quote(app_id)
+               + ' sh -c "exec sleep infinity" >/tmp/taskbar-e2e/runtime-'
+               + monitor + '.log 2>&1 </dev/null &')
+        client = wait_for("runtime window on " + monitor, lambda: next(
+            (client for client in vm.data("hyprctl -j clients") if client["class"] == app_id), None))
+        address = client["address"]
+        # Create an out-of-range workspace after normalization has finished,
+        # as native navigation or an app can do during a normal session.
+        selector = "address:" + address
+        vm.lua('hl.dispatch(hl.dsp.window.move({workspace="' + str(invalid_id)
+               + '", window="' + selector + '", follow=true})); '
+               + 'assert(hl.get_window("' + selector + '").workspace.id == '
+               + str(invalid_id) + ', "runtime fixture must reach the out-of-range workspace")')
+        valid_ids = {owned_blocks[monitor] * 10 + slot for slot in valid_slots}
+
+        def normalized():
+            current = next((item for item in vm.data("hyprctl -j clients")
+                            if item["address"] == address), None)
+            if not current or current["workspace"]["id"] not in valid_ids:
+                return False
+            owner = next(item for item in vm.data("hyprctl -j monitors") if item["id"] == current["monitor"])
+            mounted = views(vm)
+            view = mounted[monitor]
+            labels = [group["label"] for item in mounted.values()
+                      for group in item["groups"] if group["id"] > 0]
+            return (owner["name"] == monitor and view["activeWorkspace"] == current["workspace"]["id"]
+                    and len(labels) == len(set(labels))
+                    and all(group["id"] in valid_ids for group in view["groups"] if group["id"] > 0)
+                    and any(address.removeprefix("0x") in group["addresses"] for group in view["groups"]))
+
+        wait_for("late workspace is normalized without reload on " + monitor, normalized)
+        check(True, "runtime workspace preserves its window and monitor within the configured range on " + monitor)
+    vm.capture("runtime-workspaces")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image-dir", type=Path, required=True,
@@ -427,6 +470,7 @@ def main():
         if args.watch:
             vm.start_preview()
         regression(vm)
+        runtime_workspace_regression(vm)
         evidence["result"] = "passed"
     except (Exception, KeyboardInterrupt) as error:
         evidence.update(result="failed", error=str(error))
