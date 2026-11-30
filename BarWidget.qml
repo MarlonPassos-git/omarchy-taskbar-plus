@@ -42,6 +42,10 @@ BarWidget {
   }
   onPrimaryChanged: {
     root.windowRoutingState = null
+    if (!root.primary) {
+      iconScan.refreshPending = false
+      iconScan.running = false
+    }
     Qt.callLater(root.shareIconIndex)
   }
 
@@ -349,8 +353,6 @@ BarWidget {
   }
 
   function iconSource(name) {
-    var serial = root.iconSerial // binding dependency: re-resolve once scanned
-
     // AppLibrary resolves icons best, but since Omarchy 4.0.3 the shell facade
     // only hands it to plugins declaring kind "menu" (shell.qml,
     // manifestHasKind), so a bar widget has to resolve them itself.
@@ -367,7 +369,12 @@ BarWidget {
     // "zoom" to an unrelated action icon. This is the same trade AppLibrary
     // makes, for the same reasons.
     var indexed = root.iconIndex[value]
-    if (indexed) return Util.fileUrl(indexed)
+    if (indexed) {
+      var url = Util.fileUrl(indexed)
+      if (indexed.indexOf(root.userIconsPath) === 0 && root.iconThemeRevision !== "")
+        return url + "?theme=" + root.iconThemeRevision
+      return url
+    }
 
     // Themed lookup last, with the existence check so a miss returns "" and
     // the delegate falls back to its letter tile rather than a broken image.
@@ -383,7 +390,9 @@ BarWidget {
   property var iconIndex: ({})
   property var pendingIcons: null
   property int pendingCount: 0
-  property int iconSerial: 0
+  property string iconThemeRevision: ""
+  readonly property string home: Quickshell.env("HOME")
+  readonly property string userIconsPath: (Quickshell.env("XDG_DATA_HOME") || root.home + "/.local/share") + "/icons/"
 
   readonly property int iconIndexLimit: 20000
 
@@ -411,7 +420,7 @@ BarWidget {
     var owner = peers[0]
     for (var i = 1; i < peers.length; i++) {
       peers[i].iconIndex = owner.iconIndex
-      peers[i].iconSerial = owner.iconSerial
+      peers[i].iconThemeRevision = owner.iconThemeRevision
     }
   }
 
@@ -419,9 +428,8 @@ BarWidget {
     // An empty result means the scan was killed by its deadline or found
     // nothing. Keep whatever the previous scan produced rather than blanking
     // every icon on a transient failure.
-    if (root.pendingCount > 0) {
+    if (root.primary && root.pendingCount > 0) {
       root.iconIndex = root.pendingIcons
-      root.iconSerial++
       root.shareIconIndex()
     }
     root.pendingIcons = null
@@ -621,6 +629,35 @@ BarWidget {
   implicitWidth: layout.implicitWidth
   implicitHeight: layout.implicitHeight
 
+  FileView {
+    // Omarchy 4.6 redraws icons in place. A different link revision means
+    // paths changed too, so only then does an existing index need a rescan.
+    path: root.primary ? root.home + "/.local/state/omarchy/current/icons.revision" : ""
+    watchChanges: true
+    preload: true
+    printErrors: false
+    property var linksRevision: null
+    onPathChanged: linksRevision = null
+    onFileChanged: reload()
+    onLoadFailed: updateRevisions("")
+    onLoaded: updateRevisions(text())
+    function updateRevisions(contents) {
+      if (!root.primary) return
+      var revisions = contents.trim().split(/\s+/)
+      var drawRevision = /^\d+$/.test(revisions[0]) ? revisions[0] : ""
+      // A missing revision on 4.5 still starts the index. Ignore empty
+      // reads after startup while a writer is replacing the revision.
+      if (!drawRevision && linksRevision !== null) return
+      var nextLinks = revisions[1] || ""
+      if (linksRevision !== null && drawRevision === root.iconThemeRevision && nextLinks === linksRevision) return
+      var refreshIndex = nextLinks === "" || nextLinks !== linksRevision
+      linksRevision = nextLinks
+      root.iconThemeRevision = drawRevision
+      root.shareIconIndex()
+      if (refreshIndex) iconScan.refresh()
+    }
+  }
+
   // App and device icons across the XDG icon dirs plus /usr/share/pixmaps.
   // Some entries use a device icon (a printer, say) rather than an app icon,
   // so both contexts are indexed. svg before png so the parser, which keeps
@@ -635,12 +672,17 @@ BarWidget {
   // never accumulated in memory.
   Process {
     id: iconScan
-    running: root.primary
+    property bool refreshPending: false
+    function refresh() {
+      if (running) refreshPending = true
+      else running = true
+    }
     command: ["bash", "-c",
-      'dirs="$HOME/.icons $HOME/.local/share/icons";'
-      + ' IFS=":"; for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do dirs="$dirs $d/icons"; done; unset IFS;'
+      'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");'
+      + ' IFS=":" read -ra data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";'
+      + ' for d in "${data_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done;'
       + ' { for ext in svg png; do'
-      + '     for base in $dirs; do'
+      + '     for base in "${dirs[@]}"; do'
       + '       [ -d "$base" ] && timeout 10 find "$base" -maxdepth 6 \\( -path "*/apps/*" -o -path "*/devices/*" \\) -name "*.$ext" 2>/dev/null;'
       + '     done;'
       + '     timeout 5 find /usr/share/pixmaps -maxdepth 1 -name "*.$ext" 2>/dev/null;'
@@ -650,7 +692,12 @@ BarWidget {
       splitMarker: "\n"
       onRead: function(line) { root.indexIconLine(line) }
     }
-    onExited: root.finishIconScan()
+    onExited: {
+      root.finishIconScan()
+      var refreshAgain = root.primary && refreshPending
+      refreshPending = false
+      if (refreshAgain) running = true
+    }
   }
 
   HyprlandConnection {
