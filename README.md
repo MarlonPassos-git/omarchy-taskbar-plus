@@ -16,8 +16,7 @@ Pinned app launchers, running-window status, and workspace switching for the
 The still shows Foot running in the active workspace pill. The animation cycles
 through the empty state, a closed pin, a running workspace icon, and dot/number
 active markers. These captures come from the disposable Omarchy VM run
-documented in [the VM proof of concept](docs/vm-poc.md). The pinning flow below
-is an illustration; the menu integration is version-gated separately.
+documented in [the VM proof of concept](docs/vm-poc.md).
 
 ## Omarchy 4.5 monitor workspaces
 
@@ -44,43 +43,33 @@ assignment or numeric workspace is available.
 
 - By default, show five workspace indicators; open windows appear as app icons
   in rounded workspace pills. Click a pill to switch to that workspace.
-- Pin or unpin apps from Omarchy's **Apps** menu with `Ctrl+P`; a pin marker
-  shows which apps are saved.
+- Pin or unpin apps through the [Taskbar commands](docs/configuration.md#from-the-command-line).
 - Give a pinned app its own named workspace, including when it is launched from
   a keyboard shortcut, launcher, or terminal.
 - Match pinned apps to their windows automatically, including Omarchy web apps.
 - Recognize terminal apps launched through Omarchy, showing their own icons and
-  grouping their windows with the corresponding pins (Omarchy 4.5+).
+  grouping their windows with the corresponding pins.
 - Launch closed pins, focus running windows, and cycle through an app's windows.
-- Show unpinned apps while they are running, and recover taskbar state when
-  Hyprland stops delivering events.
+- Show unpinned apps while they are running.
+- Restart the Omarchy shell from the taskbar alert when Hyprland stops delivering events.
 
-### Pinning workflow
+### Legacy Apps menu pinning workflow
 
-In the Omarchy menu's **Apps** tab, select an app and press `Ctrl+P`. The pin
-marker appears or disappears, and the menu stays open.
+With the legacy menu patch for Omarchy `4.0.4-1`, select an app in the **Apps**
+tab and press `Ctrl+P` to toggle its pin marker.
 
 ![Illustrated pin and unpin workflow in the Omarchy Apps menu](docs/pinning-workflow.svg)
 
-## Install
+## Requirements
 
-The bar widget needs Omarchy 4+. The Apps menu integration requires Omarchy
-`4.0.4-1` and the built-in `omarchy.menu` plugin. `omarchy plugin add` does not
-run setup hooks, so run the separate integration commands:
+- [Omarchy](https://github.com/omacom/omarchy/releases/tag/v4.5.0) >= 4.5.0
+
+## Install
 
 ```bash
 omarchy plugin add https://github.com/MarlonPassos-git/omarchy-taskbar.git --enable --yes
 omarchy bar move io.github.joeyvigil.taskbar --section left
-python3 ~/.config/omarchy/plugins/io.github.joeyvigil.taskbar/scripts/menu-integration.py check
-python3 ~/.config/omarchy/plugins/io.github.joeyvigil.taskbar/scripts/menu-integration.py apply
-omarchy restart shell
 ```
-
-`check` validates the installed menu and a patched temporary copy. `apply`
-backs up the original menu before editing the installed file. Repeat `apply`
-safely if already installed. After an Omarchy update, run `check` and review
-compatibility before applying again. See
-[advanced configuration](docs/configuration.md) for reversal.
 
 This fork retains the original plugin ID, `io.github.joeyvigil.taskbar`, for
 compatibility with existing settings and commands. The upstream project and
@@ -94,8 +83,6 @@ entry in `~/.config/omarchy/shell.json` so you can restore its pins and settings
 | **Left click** | Launch the app, or focus it if it is already running |
 | **Left click** (already focused) | Cycle to that app's next window |
 | **Middle or right click** | Launch a new instance |
-| **Apps menu `Ctrl+P`** | Pin or unpin the selected app without closing the menu |
-| **Apps menu `Ctrl+Shift+P` or ⋯** | Configure pinning and a named workspace independently |
 | **Click an occupied workspace pill** | Switch to that workspace; app icons inside are indicators, not separate buttons |
 | **Hover an app launcher** | Show the app name and, when relevant, its window count |
 
@@ -105,7 +92,10 @@ disappear when their last window closes. With workspace pills disabled,
 
 ## Dedicated workspaces
 
-In the Apps menu, select an app and press `Ctrl+Shift+P` or click its ⋯ button.
+Use the [Taskbar workspace commands](docs/configuration.md#from-the-command-line)
+to assign an app to a named workspace.
+
+In the legacy patched Apps menu, select an app and press `Ctrl+Shift+P` or click its ⋯ button.
 Choose whether to pin it, whether to use a named workspace, and its workspace
 name. Save applies both choices together; Cancel or Esc discards the draft.
 The name is editable only while the workspace option is enabled. Hover a row
@@ -121,7 +111,7 @@ share that workspace.
 ## Settings and app data
 
 Settings and pins are stored inline on the widget entry in
-`~/.config/omarchy/shell.json`; the Apps menu writes to the same place. The
+`~/.config/omarchy/shell.json`. The
 workspace pills are on by default. Set `showWorkspaceApps` to `false` to use
 the classic pinned/running app strip, or `workspaceActiveDot` to `false` to
 show the active workspace number instead of its dot. The complete settings
@@ -133,11 +123,10 @@ table and per-app examples are in
 
 ## Remove
 
-Revert the Apps menu integration before removing the widget:
+For older installations with the menu patch, see
+[legacy menu patch and reversal](docs/configuration.md#legacy-menu-patch-and-reversal).
 
 ```bash
-python3 ~/.config/omarchy/plugins/io.github.joeyvigil.taskbar/scripts/menu-integration.py revert
-omarchy restart shell
 omarchy plugin remove io.github.joeyvigil.taskbar
 ```
 

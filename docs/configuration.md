@@ -1,16 +1,11 @@
 # Advanced configuration
 
-Everything here is optional. The official menu's Apps tab covers pinning with
-`Ctrl+P` and workspace configuration with `Ctrl+Shift+P` — see the [README](../README.md) for the basics
-and the settings table.
+See the [README](../README.md) for installation and basic usage. Use the
+[Taskbar commands](#from-the-command-line) to manage pins and workspace rules.
 
 ## Requirements
 
-- Omarchy 4+ (`omarchy-shell`) for the bar; the Apps menu patch requires exactly
-  `4.0.4-1` and checks the installed QML before applying.
-- The built-in `omarchy.menu` plugin, enabled, for interactive pinning.
-
-No other external tools, services, or network access.
+- Omarchy 4.5 or later.
 
 ## Where settings live
 
@@ -209,15 +204,18 @@ omarchy-shell io.github.joeyvigil.taskbar appState obsidian # saved state, as JS
 write. `workspace` edits only the rule and accepts names with spaces. Enabled
 rules require non-empty names without commas or control characters.
 
-`pin`, `unpin`, `toggle`, `workspace`, and `configure` report a save failure instead of claiming success
-when the shell cannot persist the change. The Apps menu derives its indicator
-from the shell's current config; the menu stays open after `Ctrl+P`. Enter still
-launches the app and Delete still opens Omarchy's uninstall confirmation.
+`pin`, `unpin`, `toggle`, `workspace`, and `configure` report a save failure
+when the shell cannot persist the change.
 
-## Menu patch and reversal
+## Legacy menu patch and reversal
 
-Run `scripts/menu-integration.py check` before `apply`. The command checks the
-Omarchy package version and exact patch points, then runs `qmllint` against a
+The legacy patch is version-locked to Omarchy `4.0.4-1` with the built-in
+`omarchy.menu` plugin. The patched menu reads pins from the shell config and
+stays open after `Ctrl+P`. Enter launches the app and Delete opens the uninstall
+confirmation.
+
+On that version, run `scripts/menu-integration.py check` before `apply`.
+The command checks the package version and patch points, then runs `qmllint` against a
 temporary patched copy. `apply` uses `pkexec install` to update the packaged
 menu, keeping its original content in
 `~/.local/state/omarchy-taskbar/menu-integration/Menu.qml.original`. Root only

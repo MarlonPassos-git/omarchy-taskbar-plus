@@ -37,6 +37,8 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### Changed
 
+- Require Omarchy 4.5 or later. The alert for lost Hyprland events uses the
+  native notification action to restart the Omarchy shell.
 - Hovering an occupied workspace pill shows a pointer cursor to clarify that
   clicking it switches workspaces.
 
