@@ -314,8 +314,7 @@ BarWidget {
 
   function focusWorkspace(group) {
     if (!root.bar || !group) return
-    root.bar.run("hyprctl dispatch " + Util.shellQuote(
-      AppModel.workspaceFocusExpression(group, root.workspaceBlock, root.screenName)))
+    Hyprland.dispatch(AppModel.workspaceFocusExpression(group, root.workspaceBlock, root.screenName))
   }
 
   function entryById(desktopId) {
