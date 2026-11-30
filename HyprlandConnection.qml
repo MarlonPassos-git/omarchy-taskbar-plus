@@ -99,10 +99,11 @@ Item {
 
   Process {
     id: notification
-    command: ["notify-send", "--app-name", "Taskbar Plus", "--urgency", "critical",
-      "--expire-time", "0", "Taskbar: conexão com o Hyprland interrompida",
-      "A taskbar parou de receber eventos e pode estar desatualizada. "
-      + "Para reiniciar o Quickshell, execute no terminal: omarchy restart shell"]
+    command: ["omarchy", "notification", "send", "--transient",
+      "--app-name", "Taskbar Plus", "--urgency", "critical", "--expire-time", "0",
+      "Taskbar: conexão com o Hyprland interrompida",
+      "A taskbar parou de receber eventos e pode estar desatualizada.",
+      "--action", "Reiniciar", "omarchy", "restart", "shell"]
     onExited: function(exitCode, exitStatus) {
       if (exitCode !== 0)
         console.warn(JSON.stringify({ event: "taskbar-connection-notification-failed", exitCode: exitCode }))
