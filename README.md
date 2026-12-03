@@ -130,9 +130,9 @@ For older installations with the menu patch, see
 omarchy plugin remove io.github.joeyvigil.taskbar
 ```
 
-## Compare with upstream
+## Comparison
 
-See [what Plus adds, changes, and removes compared with the original project](docs/upstream-comparison.md).
+[Compare Taskbar Plus with the built-in dock, the original Taskbar, and marketplace alternatives](docs/upstream-comparison.md).
 
 ## More
 
