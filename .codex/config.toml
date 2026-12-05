@@ -1,0 +1,9 @@
+[mcp_servers.sonarqube]
+url = "https://api.sonarcloud.io/mcp"
+scopes = ["mcp:tools:read"]
+enabled_tools = [
+    "get_component_measures",
+    "get_project_quality_gate_status",
+    "search_sonar_issues_in_projects",
+]
+http_headers = { SONARQUBE_READ_ONLY = "true", SONARQUBE_TOOLSETS = "issues,measures,quality-gates" }

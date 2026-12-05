@@ -1,5 +1,16 @@
 # Omarchy Taskbar Plus
 
+[![SonarQube Cloud security rating][sonar-security]][sonar-dashboard]
+[![SonarQube Cloud reliability rating][sonar-reliability]][sonar-dashboard]
+[![SonarQube Cloud maintainability rating][sonar-maintainability]][sonar-dashboard]
+[![SonarQube Cloud duplicated lines][sonar-duplication]][sonar-dashboard]
+
+[sonar-dashboard]: https://sonarcloud.io/summary/overall?id=MarlonPassos-git_omarchy-taskbar&branch=master
+[sonar-security]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omarchy-taskbar&branch=master&metric=security_rating
+[sonar-reliability]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omarchy-taskbar&branch=master&metric=reliability_rating
+[sonar-maintainability]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omarchy-taskbar&branch=master&metric=sqale_rating
+[sonar-duplication]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omarchy-taskbar&branch=master&metric=duplicated_lines_density
+
 > An independently maintained fork of [Joey Vigil's omarchy-taskbar](https://github.com/joeyvigil/omarchy-taskbar),
 > with workspace-aware app indicators and dedicated workspaces. Thanks to Joey
 > for the original app and foundation.
@@ -18,10 +29,10 @@ through the empty state, a closed pin, a running workspace icon, and dot/number
 active markers. These captures come from the disposable Omarchy VM run
 documented in [the VM proof of concept](docs/vm-poc.md).
 
-## Omarchy 4.5 monitor workspaces
+## Workspaces by monitor
 
 Workspace numbers follow Omarchy's persistent monitor blocks in
-`~/.local/state/omarchy/monitor-workspaces` (or `$XDG_STATE_HOME/omarchy/monitor-workspaces`).
+`${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/workspaces`.
 Each bar shows local labels `1`–`9` and `0`; clicking a numeric workspace uses
 Omarchy's monitor-aware action, matching keyboard shortcuts. The first five
 slots remain visible, with other open workspaces and dedicated named app
@@ -53,16 +64,9 @@ assignment or numeric workspace is available.
 - Show unpinned apps while they are running.
 - Restart the Omarchy shell from the taskbar alert when Hyprland stops delivering events.
 
-### Legacy Apps menu pinning workflow
-
-With the legacy menu patch for Omarchy `4.0.4-1`, select an app in the **Apps**
-tab and press `Ctrl+P` to toggle its pin marker.
-
-![Illustrated pin and unpin workflow in the Omarchy Apps menu](docs/pinning-workflow.svg)
-
 ## Requirements
 
-- [Omarchy](https://github.com/omacom/omarchy/releases/tag/v4.5.0) >= 4.5.0
+- [Omarchy](https://github.com/omacom/omarchy/releases/tag/v4.6.0) >= 4.6.0
 
 ## Install
 
@@ -95,14 +99,6 @@ disappear when their last window closes. With workspace pills disabled,
 Use the [Taskbar workspace commands](docs/configuration.md#from-the-command-line)
 to assign an app to a named workspace.
 
-In the legacy patched Apps menu, select an app and press `Ctrl+Shift+P` or click its ⋯ button.
-Choose whether to pin it, whether to use a named workspace, and its workspace
-name. Save applies both choices together; Cancel or Esc discards the draft.
-The name is editable only while the workspace option is enabled. Hover a row
-to see its shortcuts. In the panel, use `h/j/k/l` to navigate, `i` to focus
-the workspace name, and Enter or Space to activate a control. While editing
-the name, letters remain text; `Ctrl+j/k` navigates between controls. Esc cancels.
-
 Workspace rules work without a pin and apply to new windows launched from the
 menu, a shortcut, or a terminal. Saving, renaming, or restarting the shell
 preserves existing windows and manual moves. Apps using the same workspace name
@@ -122,9 +118,6 @@ table and per-app examples are in
 > out of `shell.json` first if you plan to disable and re-enable it.
 
 ## Remove
-
-For older installations with the menu patch, see
-[legacy menu patch and reversal](docs/configuration.md#legacy-menu-patch-and-reversal).
 
 ```bash
 omarchy plugin remove io.github.joeyvigil.taskbar
