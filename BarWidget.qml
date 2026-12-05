@@ -14,18 +14,13 @@ import "AppModel.js" as AppModel
 // apps use the original icon strip and clicking a running app focuses it.
 // Independent rules route newly opened windows to named workspaces.
 //
-// Pins are edited through the Omarchy Apps menu and stored in shell.json.
+// Pin and workspace commands persist changes in shell.json.
 BarWidget {
   id: root
   moduleName: "io.github.joeyvigil.taskbar"
 
-  // Prefer the host's launch and icon service when exposed. Omarchy 4.5 scopes
-  // AppLibrary to menu plugins, so bar widgets also support the native CLI.
-  readonly property var appLibrary: bar && bar.shell ? bar.shell.appLibrary : null
-
   NativeApps {
     id: nativeApps
-    appLibrary: root.appLibrary
     onDesktopEntriesChanged: root.entrySerial++
     onLaunchRequested: function(command) {
       if (root.bar) root.bar.run(command.map(function(word) { return Util.shellQuote(word) }).join(" "))
@@ -34,11 +29,9 @@ BarWidget {
 
   readonly property var workspaceRules: AppModel.effectiveWorkspaceRules(root.settings)
   property var windowRoutingState: null
-  readonly property bool primary: root.bar && (typeof root.bar.moduleWidgets !== "function"
-    || root.bar.moduleWidgets(root.moduleName)[0] === root)
+  readonly property bool primary: root.bar && root.peers()[0] === root
   function peers() {
-    return root.bar && typeof root.bar.moduleWidgets === "function"
-      ? root.bar.moduleWidgets(root.moduleName) : [root]
+    return root.bar ? root.bar.moduleWidgets(root.moduleName) : [root]
   }
   onPrimaryChanged: {
     root.windowRoutingState = null
@@ -102,7 +95,7 @@ BarWidget {
     root.workspaceBlock, root.workspaceSlotsByMonitor[root.screenName])
 
   FileView {
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitor-workspaces"
+    path: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/omarchy/monitors/workspaces"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -353,11 +346,6 @@ BarWidget {
   }
 
   function iconSource(name) {
-    // AppLibrary resolves icons best, but since Omarchy 4.0.3 the shell facade
-    // only hands it to plugins declaring kind "menu" (shell.qml,
-    // manifestHasKind), so a bar widget has to resolve them itself.
-    if (root.appLibrary) return root.appLibrary.iconSource(name)
-
     var value = String(name || "")
     if (!value) return ""
     if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
@@ -448,17 +436,12 @@ BarWidget {
   // The shell one-liner that focuses `descriptor` while holding the pointer
   // still. Split out from focusWindow so it can be inspected directly.
   function focusCommand(descriptor) {
-    // Quickshell reports the address bare ("55bd…"); Hyprland's dispatcher
-    // wants it prefixed. A bad address is only a warning there, exit 0, so
-    // getting this wrong fails silently rather than reaching the fallback.
+    // Quickshell reports a bare address, while Hyprland expects the 0x prefix.
     var hex = String(descriptor.address || "")
     var target = "address:" + (hex.indexOf("0x") === 0 ? hex : "0x" + hex)
     var focusLua = 'hl.dsp.focus({ window = "' + target + '" })'
     return "p=$(hyprctl cursorpos 2>/dev/null | tr -d ' '); "
-      // Hyprland's Lua parser rejects the legacy string form and exits 7,
-      // which is what selects the fallback on older, non-Lua configs.
-      + "hyprctl dispatch " + Util.shellQuote(focusLua) + " >/dev/null 2>&1 || "
-      + "hyprctl dispatch focuswindow " + Util.shellQuote(target) + " >/dev/null 2>&1; "
+      + "hyprctl dispatch " + Util.shellQuote(focusLua) + " >/dev/null 2>&1; "
       + 'case "$p" in *,*) hyprctl dispatch '
       + '"hl.dsp.cursor.move({ x = ${p%%,*}, y = ${p#*,} })" >/dev/null 2>&1 ;; esac'
   }
@@ -509,16 +492,11 @@ BarWidget {
       if (entry && entry.id) launchId = String(entry.id)
     }
 
-    nativeApps.launch(DesktopEntries.byId(launchId), launchId, root.labelFor(record))
+    nativeApps.launch(DesktopEntries.byId(launchId), launchId)
   }
 
   function handlePress(record, button) {
-    if (button === Qt.MiddleButton) {
-      root.launch(record)
-      return
-    }
-    if (button === Qt.RightButton) {
-      // The Apps menu owns pinning; right-clicking a running icon opens a new instance.
+    if (button === Qt.MiddleButton || button === Qt.RightButton) {
       root.launch(record)
       return
     }
@@ -533,46 +511,16 @@ BarWidget {
 
   // ----------------------------------------------------------------- editing
 
-  function layoutEntryIn(config) {
-    var layout = config && config.bar ? config.bar.layout : null
-    if (!layout) return null
-    var sections = ["left", "center", "right"]
-    for (var s = 0; s < sections.length; s++) {
-      var list = layout[sections[s]]
-      if (!Array.isArray(list)) continue
-      for (var i = 0; i < list.length; i++) {
-        var entry = list[i]
-        if (entry && Util.canonicalWidgetId(String(entry.id || "")) === root.moduleName) return entry
-      }
-    }
-    return null
-  }
-
   // Merge the current entry and persist pin/rule edits together. Never base an
   // edit on normalized display records, which discard custom configuration.
-  // Omarchy 4.0.3 capability-scopes mutateShellConfig to kind "bar", but lets
-  // bar widgets write their own entry through updateEntryInline. Read injected
-  // settings at write time; each edit completes inside one input event.
   function mutateSettings(operation) {
     var host = root.bar ? root.bar.shell : null
     if (!host) return false
-    if (typeof host.updateEntryInline === "function") {
-      var next = operation(root.settings || {})
-      if (next && JSON.stringify(next) === JSON.stringify(AppModel.copySettings(root.settings || {}))) return true
-      return next ? host.updateEntryInline(root.moduleName, next) === true : false
-    }
-    // Preserve the ungated mutation path for pre-4.0.3 hosts.
-    if (typeof host.mutateShellConfig !== "function") return false
-    var edited = false
-    var saved = host.mutateShellConfig(function(config) {
-      var entry = root.layoutEntryIn(config)
-      if (!entry) return
-      var next = operation(entry)
-      if (!next) return
-      for (var key in next) entry[key] = next[key]
-      edited = true
-    })
-    return saved === true && edited
+    var stored = root.settings || {}
+    var next = operation(stored)
+    if (!next) return false
+    if (JSON.stringify(next) === JSON.stringify(AppModel.copySettings(stored))) return true
+    return host.updateEntryInline(root.moduleName, next) === true
   }
 
   function configureApp(desktopId, pinned, ownWorkspace, name) {
@@ -643,14 +591,16 @@ BarWidget {
     onLoaded: updateRevisions(text())
     function updateRevisions(contents) {
       if (!root.primary) return
-      var revisions = contents.trim().split(/\s+/)
-      var drawRevision = /^\d+$/.test(revisions[0]) ? revisions[0] : ""
-      // A missing revision on 4.5 still starts the index. Ignore empty
-      // reads after startup while a writer is replacing the revision.
-      if (!drawRevision && linksRevision !== null) return
-      var nextLinks = revisions[1] || ""
-      if (linksRevision !== null && drawRevision === root.iconThemeRevision && nextLinks === linksRevision) return
-      var refreshIndex = nextLinks === "" || nextLinks !== linksRevision
+      var revisions = contents.trim().match(/^(\d+)\s+(\d+)$/)
+      // The revision file can be absent at first launch or empty during a write.
+      if (!revisions) {
+        if (linksRevision === null) iconScan.refresh()
+        return
+      }
+      var drawRevision = revisions[1]
+      var nextLinks = revisions[2]
+      var refreshIndex = nextLinks !== linksRevision
+      if (!refreshIndex && drawRevision === root.iconThemeRevision) return
       linksRevision = nextLinks
       root.iconThemeRevision = drawRevision
       root.shareIconIndex()
@@ -707,13 +657,10 @@ BarWidget {
     routingEnabled: root.primary && root.workspaceRules.length > 0
     onRoutingEnabledChanged: root.windowRoutingState = null
     onSnapshotRead: function(snapshot) {
-      if (!root.bar) return
-      var peers = typeof root.bar.moduleWidgets === "function"
-        ? root.bar.moduleWidgets(root.moduleName) : [root]
+      if (!root.primary) return
       var result = AppModel.trackNewWindows(root.windowRoutingState,
         root.workspaceRules, nativeApps.resolveWindows(snapshot.windows), snapshot.activeAddress)
       root.windowRoutingState = result.state
-      if (peers.length > 0 && peers[0] !== root) return
       for (var i = 0; i < result.moves.length; i++) {
         var dispatcher = AppModel.workspaceDispatcher(result.moves[i])
         if (dispatcher) Hyprland.dispatch(dispatcher)
@@ -740,14 +687,11 @@ BarWidget {
       return root.configureApp(desktopId, pinned, ownWorkspace, name)
     }
     function appState(desktopId: string): string {
-      var state = AppModel.appConfiguration(root.settings, desktopId)
-      state.showAppSettingsButton = root.setting("showAppSettingsButton", true) === true
-      return JSON.stringify(state)
+      return JSON.stringify(AppModel.appConfiguration(root.settings, desktopId))
     }
     function list(): string { return JSON.stringify(AppModel.serialize(root.pinned)) }
     function state(): string {
-      var peers = root.bar && typeof root.bar.moduleWidgets === "function"
-        ? root.bar.moduleWidgets(root.moduleName) : [root]
+      var peers = root.peers()
       var views = []
       for (var i = 0; i < peers.length; i++) {
         var peer = peers[i]
@@ -787,12 +731,6 @@ BarWidget {
       }
       if (name.indexOf("workspace") !== -1) workspacePreviewTimer.restart()
     }
-  }
-
-  Connections {
-    target: root.appLibrary
-    ignoreUnknownSignals: true
-    function onAppsChanged() { root.entrySerial++ }
   }
 
   GridLayout {

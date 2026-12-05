@@ -1,4 +1,4 @@
--- Keep the old global keyboard numbers while retaining Omarchy 4.5's
+-- Keep the old global keyboard numbers while retaining Omarchy's
 -- physical-monitor workspace ownership. Keep pre-update workspaces inside
 -- the five slots reachable by each monitor's global shortcuts.
 local M = {}
@@ -23,11 +23,14 @@ function M.normalize()
       local first = o.workspaces.workspace_id(monitor, range.first)
       local last = o.workspaces.workspace_id(monitor, range.last)
       for _, workspace in ipairs(hl.get_workspaces()) do
-        if workspace.id > 0 and workspace.monitor and workspace.monitor.name == range.name
-          and (workspace.id < first or workspace.id > last) then
+        -- Hyprland 0.57 exposes an ID only for numbered workspaces.
+        local workspace_id = workspace.id
+        if workspace_id and workspace_id > 0 and not workspace.special
+          and workspace.monitor and workspace.monitor.name == range.name
+          and (workspace_id < first or workspace_id > last) then
           for id = first, last do
             if not hl.get_workspace(id) then
-              hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(workspace.id), id = id }))
+              hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(workspace_id), id = id }))
               break
             end
           end
@@ -87,7 +90,9 @@ function M.move(number, follow)
     local monitor = target(number)
     if not window or not monitor then return end
     local from = hl.get_active_monitor()
-    local previous = from and from.active_workspace and from.active_workspace.name
+    local previous = from and from.active_workspace
+    local previous_selector = previous and (previous.id and tostring(previous.id)
+      or "name:" .. previous.addressable_name)
     -- Focus first so Omarchy creates/reclaims the destination on its owner.
     hl.dispatch(o.workspaces.focus(number, monitor.name))
     local id = o.workspaces.workspace_id(monitor, number)
@@ -95,9 +100,8 @@ function M.move(number, follow)
     if follow == false then
       if from then
         hl.dispatch(hl.dsp.focus({monitor = from.name}))
-        if previous then
-          local selector = tonumber(previous) and previous or "name:" .. previous
-          hl.dispatch(hl.dsp.focus({workspace = selector}))
+        if previous_selector then
+          hl.dispatch(hl.dsp.focus({workspace = previous_selector}))
         end
       end
     else

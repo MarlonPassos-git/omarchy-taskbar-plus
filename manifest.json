@@ -41,8 +41,7 @@
       "workspaceActiveOpacity": 0.26,
       "workspaceOccupiedOpacity": 0.1,
       "workspaceSlotsByMonitor": {},
-      "workspaceRules": [],
-      "showAppSettingsButton": true
+      "workspaceRules": []
     },
     "schema": [
       {
@@ -54,11 +53,6 @@
         "key": "workspaceRules",
         "type": "array",
         "label": "Workspace rules"
-      },
-      {
-        "key": "showAppSettingsButton",
-        "type": "bool",
-        "label": "Show app settings button in Apps menu"
       },
       {
         "key": "iconSize",

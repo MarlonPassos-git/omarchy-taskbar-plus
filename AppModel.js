@@ -652,7 +652,7 @@ function serialize(records) {
   return out
 }
 
-// Omarchy 4.5 assigns a persistent block of ten workspaces per monitor.
+// Omarchy assigns a persistent block of ten workspaces per monitor.
 function monitorWorkspaceBlocks(text) {
   var blocks = { connectors: {}, identities: {} }
   var lines = String(text || "").split("\n")
