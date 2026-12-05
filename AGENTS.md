@@ -1,7 +1,7 @@
 # SonarQube Cloud
 
 - For SonarQube requests, use organization `marlonpassos` and project
-  `MarlonPassos-git_omarchy-taskbar`. Use `master` for the published baseline
+  `MarlonPassos-git_omart-taskbar-plus`. Use `master` for the published baseline
   unless the user names another branch.
 - The project MCP uses OAuth (`codex mcp login sonarqube`) for read-only
   measures, findings, and Quality Gate status. Without a Sonar session, use the

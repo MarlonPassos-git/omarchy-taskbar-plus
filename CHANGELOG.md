@@ -31,6 +31,8 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### Changed
 
+- Rename the project to Omart Taskbar Plus and preserve the installed plugin ID.
+
 - Require Omarchy 4.6.0 or later. The alert for lost Hyprland events uses the
   native notification action to restart the Omarchy shell.
 - Hovering an occupied workspace pill shows a pointer cursor to clarify that

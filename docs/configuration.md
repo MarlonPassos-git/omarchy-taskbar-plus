@@ -208,5 +208,5 @@ when the shell cannot persist the change.
 ## Upgrading from the Omarchy 4.0.4 menu patch
 
 If your Omarchy 4.0.4 installation still has the patched menu, see the
-[archived reversal instructions](https://github.com/MarlonPassos-git/omarchy-taskbar/blob/5871d7e0ed87ead5e8a4589d0a4aa96cbc7757da/docs/configuration.md#legacy-menu-patch-and-reversal)
+[archived reversal instructions](https://github.com/MarlonPassos-git/omart-taskbar-plus/blob/5871d7e0ed87ead5e8a4589d0a4aa96cbc7757da/docs/configuration.md#legacy-menu-patch-and-reversal)
 before upgrading Omarchy.
