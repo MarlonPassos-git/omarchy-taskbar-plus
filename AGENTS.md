@@ -1,14 +1,14 @@
-# Omart
+# Omarchy Taskbar Plus
 
 ## Versions and changelog
 
-- Use **Omart** in user-facing text. The installed plugin ID is
+- Use **Omarchy Taskbar Plus** in user-facing text. The installed plugin ID is
   `io.github.joeyvigil.taskbar`.
-- Omart is in beta. `manifest.json` defines the development version. Keep the
+- Omarchy Taskbar Plus is in beta. `manifest.json` defines the development version. Keep the
   README badge and the changelog's Unreleased version in sync with it.
 - Record user-facing changes under Unreleased in `CHANGELOG.md`. Verify older
   changes against Git and existing project records. Keep prior Taskbar history
-  distinct from Omart releases.
+  distinct from Omarchy Taskbar Plus releases.
 - Move entries into a dated release section and add tag links when publishing
   an actual release. Create releases and tags only when requested.
 

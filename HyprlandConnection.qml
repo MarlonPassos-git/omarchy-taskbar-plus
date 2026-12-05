@@ -100,7 +100,7 @@ Item {
   Process {
     id: notification
     command: ["omarchy", "notification", "send", "--transient",
-      "--app-name", "Omart", "--urgency", "critical", "--expire-time", "0",
+      "--app-name", "Omarchy Taskbar Plus", "--urgency", "critical", "--expire-time", "0",
       "Taskbar: conexão com o Hyprland interrompida",
       "A taskbar parou de receber eventos e pode estar desatualizada.",
       "--action", "Reiniciar", "omarchy", "restart", "shell"]

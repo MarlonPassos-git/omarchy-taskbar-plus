@@ -1,8 +1,8 @@
-# Omart compared with Omarchy and marketplace plugins
+# Omarchy Taskbar Plus compared with Omarchy and marketplace plugins
 
-Omart suits people who want to keep an app one click away when it is closed, give its new windows a predictable destination, and see where its open windows are on the bar. You can use each feature independently.
+Omarchy Taskbar Plus suits people who want to keep an app one click away when it is closed, give its new windows a predictable destination, and see where its open windows are on the bar. You can use each feature independently.
 
-Take YouTube. Omarchy binds `Super+Shift+Y` to its YouTube web app. Assign that web app to a named workspace such as `Video` in Omart. Whenever the shortcut, launcher, or terminal opens a **new matching window**, Plus sends it to `Video`. You can open several windows there, share the workspace with another app, or move a window elsewhere by hand. Pin YouTube as well if you want its launcher visible when closed. With workspace indicators enabled, its running icon appears inside the workspace where the window actually lives. An ordinary YouTube tab in a shared browser window has no separate window for Hyprland to place. [Omarchy's default app shortcuts](https://github.com/omacom/omarchy/blob/v4.6.0/default/hypr/bindings/regions/global.lua) · [Configure pins and routing](configuration.md#independent-workspace-rules)
+Take YouTube. Omarchy binds `Super+Shift+Y` to its YouTube web app. Assign that web app to a named workspace such as `Video` in Omarchy Taskbar Plus. The plugin sends each **new matching window** to `Video` when opened from the shortcut, launcher, or terminal. You can open several windows there, share the workspace with another app, or move a window elsewhere by hand. Pin YouTube as well if you want its launcher visible when closed. With workspace indicators enabled, its running icon appears inside the workspace where the window actually lives. An ordinary YouTube tab in a shared browser window has no separate window for Hyprland to place. [Omarchy's default app shortcuts](https://github.com/omacom/omarchy/blob/v4.6.0/default/hypr/bindings/regions/global.lua) · [Configure pins and routing](configuration.md#independent-workspace-rules)
 
 ## What comes from Omarchy and the original Taskbar?
 
@@ -11,9 +11,9 @@ Take YouTube. Omarchy binds `Super+Shift+Y` to its YouTube web app. Assign that 
 | Omarchy Workspaces | Per-monitor workspace numbers, scroll to switch, and a layout indicator you can click to change layout. | You navigate by workspace and want the stock layout controls. [Workspaces widget](https://github.com/omacom/omarchy/blob/v4.6.0/shell/plugins/bar/widgets/Workspaces.qml) |
 | Omarchy Dock | Pinned and running apps, launch and focus actions, and drag to reorder on floating workspaces. | You use floating workspaces and want favorite launchers there. [Dock](https://github.com/omacom/omarchy/tree/v4.6.0/shell/plugins/dock) |
 | Joey Vigil's Taskbar | Pinned launchers in the bar, running indicators, launch or focus, click again to cycle windows, and Omarchy web-app matching. A searchable `+` picker adds pins, and right-click actions reorder or remove them. | You want an app strip and prefer to manage favorites directly from it. [Original Taskbar](https://github.com/joeyvigil/omarchy-taskbar/tree/f8b17ca5e4d7091972d6299d21275c8b3913a7e5) |
-| Omart (this project) | Closed pins beside per-monitor workspace indicators, open app icons grouped inside them, and independent named-workspace rules. Clicking a group switches workspace. The classic app strip is still available. | You launch from several places and want the same destination each time. Manage pins and rules with the Taskbar commands. [Configuration and CLI](configuration.md#from-the-command-line) |
+| Omarchy Taskbar Plus (this project) | Closed pins beside per-monitor workspace indicators, open app icons grouped inside them, and independent named-workspace rules. Clicking a group switches workspace. The classic app strip is still available. | You launch from several places and want the same destination each time. Manage pins and rules with the Taskbar commands. [Configuration and CLI](configuration.md#from-the-command-line) |
 
-Omart retains Joey's plugin ID and settings format. The original Taskbar and Omart cannot run side by side. In Omart, right-clicking a launcher opens a new instance. [Installation and compatibility](../README.md#install)
+Omarchy Taskbar Plus shares the original Taskbar's plugin ID and settings format. Install one of the two at a time. Right-click a launcher in Omarchy Taskbar Plus to open a new instance. [Installation and compatibility](../README.md#install)
 
 ## Marketplace snapshot, 30 November 2026
 

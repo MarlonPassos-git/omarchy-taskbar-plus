@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "io.github.joeyvigil.taskbar",
-  "name": "Omart",
+  "name": "Omarchy Taskbar Plus",
   "version": "0.4.3-beta.1",
   "author": "Marlon Passos",
   "contributors": [
@@ -16,7 +16,7 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "Omart",
+    "displayName": "Omarchy Taskbar Plus",
     "description": "Pinned apps with running indicators and optional dedicated named workspaces",
     "category": "Launcher",
     "allowMultiple": false,

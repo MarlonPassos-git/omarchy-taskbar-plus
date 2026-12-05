@@ -38,7 +38,7 @@ jobs:
           pacman-key --populate archlinux
           pacman -Syu --noconfirm git lua python quickshell
 
-      - name: Check out Omart
+      - name: Check out Omarchy Taskbar Plus
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
