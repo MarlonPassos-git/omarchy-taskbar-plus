@@ -33,11 +33,10 @@
 
 ```bash
 omarchy plugin add https://github.com/MarlonPassos-git/omarchy-taskbar-plus.git --enable --yes
-omarchy bar move io.github.joeyvigil.taskbar --section left
+omarchy bar move io.github.marlonpassos-git.omarchy-taskbar-plus --section left
 ```
 
-Omarchy Taskbar Plus shares the original Taskbar's plugin ID and settings format. Back up the
-original widget entry in `~/.config/omarchy/shell.json` before switching.
+If you installed an earlier beta, [migrate your existing widget settings](docs/configuration.md#migrate-from-an-earlier-beta).
 
 ## Usage
 
@@ -47,12 +46,21 @@ or use middle or right click to open a new instance.
 Pin an app by its desktop entry ID, without the `.desktop` suffix.
 
 ```bash
-omarchy-shell io.github.joeyvigil.taskbar pin obsidian
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus pin obsidian
 ```
 
 See [Configuration](docs/configuration.md#from-the-command-line) for unpinning
 and dedicated workspaces, [Development](docs/development.md) for contributing,
 and the [taskbar comparison](docs/upstream-comparison.md) for other options.
+
+## Remove
+
+Back up the widget entry in `~/.config/omarchy/shell.json` first if you want to
+keep its pins and workspace rules.
+
+```bash
+omarchy plugin remove io.github.marlonpassos-git.omarchy-taskbar-plus
+```
 
 ## Changelog
 

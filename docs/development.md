@@ -90,7 +90,7 @@ arrays are retained. `Performance.integration.spec.js` checks routing query
 suppression and delegate preservation using real headless Quickshell with a fake
 `hyprctl` (skipped if `qs` is unavailable).
 
-`omarchy-shell io.github.joeyvigil.taskbar state` reports native connection state,
+`omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus state` reports native connection state,
 monitor, active workspace, active window address, window count and routing baseline.
 `routingReady` stays false when no workspace rules are configured.
 

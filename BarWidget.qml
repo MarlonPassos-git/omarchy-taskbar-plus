@@ -17,7 +17,7 @@ import "AppModel.js" as AppModel
 // Pin and workspace commands persist changes in shell.json.
 BarWidget {
   id: root
-  moduleName: "io.github.joeyvigil.taskbar"
+  moduleName: "io.github.marlonpassos-git.omarchy-taskbar-plus"
 
   NativeApps {
     id: nativeApps
@@ -676,7 +676,7 @@ BarWidget {
   }
 
   IpcHandler {
-    target: "io.github.joeyvigil.taskbar"
+    target: root.moduleName
 
     function pin(desktopId: string): string { return root.pinApp(desktopId) }
     function unpin(desktopId: string): string { return root.unpinApp(desktopId) }

@@ -3,7 +3,7 @@
 ## Versions and changelog
 
 - Use **Omarchy Taskbar Plus** in user-facing text. The installed plugin ID is
-  `io.github.joeyvigil.taskbar`.
+  `io.github.marlonpassos-git.omarchy-taskbar-plus`.
 - Omarchy Taskbar Plus is in beta. `manifest.json` defines the development version. Keep the
   README badge and the changelog's Unreleased version in sync with it.
 - Record user-facing changes under Unreleased in `CHANGELOG.md`. Verify older

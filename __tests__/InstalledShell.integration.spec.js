@@ -5,7 +5,7 @@ const path = require("node:path")
 const { spawnSync } = require("node:child_process")
 const test = require("node:test")
 
-const pluginId = "io.github.joeyvigil.taskbar"
+const { id: pluginId } = require("../manifest.json")
 
 function query(command, args) {
   const result = spawnSync(command, args, { encoding: "utf8", timeout: 10000 })

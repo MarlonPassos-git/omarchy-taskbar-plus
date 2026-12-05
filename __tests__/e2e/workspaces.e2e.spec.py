@@ -21,7 +21,7 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PLUGIN_ID = "io.github.joeyvigil.taskbar"
+PLUGIN_ID = json.loads((ROOT / "manifest.json").read_text())["id"]
 PLUGIN_FILES = ("manifest.json", "BarWidget.qml", "AppModel.js", "NativeApps.qml",
                 "HyprlandConnection.qml", "HyprlandSnapshot.js", "LICENSE")
 MONITORS = ("DP-1", "HDMI-A-1")
@@ -288,13 +288,14 @@ hyprctl reload
     check(not vm.run("hyprctl configerrors").strip(), "two-monitor fixture loads without errors")
     wait_for("exactly two test monitors", lambda: {monitor["name"] for monitor in
              vm.data("hyprctl -j monitors")} == set(MONITORS))
-    vm.run("""python3 - <<'PY'
+    vm.run(f"TASKBAR_PLUGIN_ID={shlex.quote(PLUGIN_ID)} python3 - <<'PY'\n" + """
 import json
+import os
 from pathlib import Path
 path = Path.home()/'.config/omarchy/shell.json'
 config = json.loads(path.read_text())
 config.setdefault('bar', {})['layout'] = {
-    'left': [{'id': 'io.github.joeyvigil.taskbar', 'apps': [],
+    'left': [{'id': os.environ['TASKBAR_PLUGIN_ID'], 'apps': [],
               'workspaceActiveDot': False,
               'workspaceSlotsByMonitor': {'DP-1': [1,2,3,4,5], 'HDMI-A-1': [6,7,8,9,10]}}],
     'center': [], 'right': []}

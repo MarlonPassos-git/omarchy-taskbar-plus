@@ -24,8 +24,9 @@ The current development version is `0.4.3-beta.1`.
 
 ### Changed
 
-- Keep the original Taskbar plugin ID so saved widget settings still work in
-  Omarchy Taskbar Plus.
+- Give Omarchy Taskbar Plus its own plugin and command ID,
+  `io.github.marlonpassos-git.omarchy-taskbar-plus`. Earlier beta installations
+  can [migrate their existing configuration](docs/configuration.md#migrate-from-an-earlier-beta).
 - Require Omarchy 4.6.0 or later. Workspace indicators read the current monitor
   state and keep the last known workspace block when that state is unavailable.
 - Offer the native shell restart action when Hyprland events stop arriving.

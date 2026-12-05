@@ -7,13 +7,33 @@ See the [README](../README.md) for installation and basic usage. Use the
 
 - Omarchy 4.6.0 or later.
 
+## Migrate from an earlier beta
+
+Earlier betas used the original Taskbar's ID. To keep your pins, workspace rules,
+and bar position, back up `~/.config/omarchy/shell.json` and install the new plugin
+without enabling it.
+
+```bash
+omarchy plugin add https://github.com/MarlonPassos-git/omarchy-taskbar-plus.git --yes
+```
+
+In `~/.config/omarchy/shell.json`, find your existing taskbar entry under
+`bar.layout`. Change its `id` from `io.github.joeyvigil.taskbar` to
+`io.github.marlonpassos-git.omarchy-taskbar-plus` and keep the other fields in
+that entry. If the entry is just a string, replace that string.
+The shell reloads the layout on save. Verify your pins with:
+
+```bash
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus list
+```
+
 ## Where settings live
 
 All of it sits inline on the widget's entry in `~/.config/omarchy/shell.json`:
 
 ```json
 {
-  "id": "io.github.joeyvigil.taskbar",
+  "id": "io.github.marlonpassos-git.omarchy-taskbar-plus",
   "apps": ["Alacritty", "chromium", "code"],
   "workspaceRules": [{ "desktopId": "obsidian", "workspace": "Notes" }],
   "iconSize": 17,
@@ -190,14 +210,14 @@ hyprctl clients -j | jq -r '.[] | "\(.class)\t\(.title)"'
 ## From the command line
 
 ```bash
-omarchy-shell io.github.joeyvigil.taskbar list             # current pins, as JSON
-omarchy-shell io.github.joeyvigil.taskbar pin obsidian     # pin by desktop entry id
-omarchy-shell io.github.joeyvigil.taskbar unpin obsidian   # unpin
-omarchy-shell io.github.joeyvigil.taskbar toggle obsidian  # pin or unpin
-omarchy-shell io.github.joeyvigil.taskbar workspace obsidian "My Notes"
-omarchy-shell io.github.joeyvigil.taskbar workspace obsidian --clear
-omarchy-shell io.github.joeyvigil.taskbar configure obsidian false true "My Notes"
-omarchy-shell io.github.joeyvigil.taskbar appState obsidian # saved state, as JSON
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus list             # current pins, as JSON
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus pin obsidian     # pin by desktop entry id
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus unpin obsidian   # unpin
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus toggle obsidian  # pin or unpin
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus workspace obsidian "My Notes"
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus workspace obsidian --clear
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus configure obsidian false true "My Notes"
+omarchy-shell io.github.marlonpassos-git.omarchy-taskbar-plus appState obsidian # saved state, as JSON
 ```
 
 `configure <desktopId> <pinned> <ownWorkspace> <name>` saves both controls in one

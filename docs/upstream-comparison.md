@@ -13,7 +13,7 @@ Take YouTube. Omarchy binds `Super+Shift+Y` to its YouTube web app. Assign that 
 | Joey Vigil's Taskbar | Pinned launchers in the bar, running indicators, launch or focus, click again to cycle windows, and Omarchy web-app matching. A searchable `+` picker adds pins, and right-click actions reorder or remove them. | You want an app strip and prefer to manage favorites directly from it. [Original Taskbar](https://github.com/joeyvigil/omarchy-taskbar/tree/f8b17ca5e4d7091972d6299d21275c8b3913a7e5) |
 | Omarchy Taskbar Plus (this project) | Closed pins beside per-monitor workspace indicators, open app icons grouped inside them, and independent named-workspace rules. Clicking a group switches workspace. The classic app strip is still available. | You launch from several places and want the same destination each time. Manage pins and rules with the Taskbar commands. [Configuration and CLI](configuration.md#from-the-command-line) |
 
-Omarchy Taskbar Plus shares the original Taskbar's plugin ID and settings format. Install one of the two at a time. Right-click a launcher in Omarchy Taskbar Plus to open a new instance. [Installation and compatibility](../README.md#install)
+Omarchy Taskbar Plus has its own plugin ID and settings entry. Right-click a launcher in Omarchy Taskbar Plus to open a new instance. [Installation](../README.md#install)
 
 ## Marketplace snapshot, 30 November 2026
 
