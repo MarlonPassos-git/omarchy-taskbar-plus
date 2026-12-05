@@ -5,7 +5,7 @@ See the [README](../README.md) for installation and basic usage. Use the
 
 ## Requirements
 
-- Omarchy 4.5 or later.
+- Omarchy 4.6.0 or later.
 
 ## Where settings live
 
@@ -16,7 +16,6 @@ All of it sits inline on the widget's entry in `~/.config/omarchy/shell.json`:
   "id": "io.github.joeyvigil.taskbar",
   "apps": ["Alacritty", "chromium", "code"],
   "workspaceRules": [{ "desktopId": "obsidian", "workspace": "Notes" }],
-  "showAppSettingsButton": true,
   "iconSize": 17,
   "spacing": 2,
   "runningIndicator": true,
@@ -46,7 +45,6 @@ All fields are optional. These defaults are supplied by the plugin manifest:
 |---|---|---|
 | `apps` | `[]` | Pinned app entries, in bar order |
 | `workspaceRules` | `[]` | Independent app matching records with a named workspace |
-| `showAppSettingsButton` | `true` | Show the ⋯ button on the interacting Apps row; the keyboard shortcut remains available when hidden |
 | `iconSize` | `17` | Icon edge length in pixels |
 | `spacing` | `2` | Gap between icons in pixels |
 | `runningIndicator` | `true` | Draw the running/focused indicator |
@@ -207,24 +205,8 @@ rules require non-empty names without commas or control characters.
 `pin`, `unpin`, `toggle`, `workspace`, and `configure` report a save failure
 when the shell cannot persist the change.
 
-## Legacy menu patch and reversal
+## Upgrading from the Omarchy 4.0.4 menu patch
 
-The legacy patch is version-locked to Omarchy `4.0.4-1` with the built-in
-`omarchy.menu` plugin. The patched menu reads pins from the shell config and
-stays open after `Ctrl+P`. Enter launches the app and Delete opens the uninstall
-confirmation.
-
-On that version, run `scripts/menu-integration.py check` before `apply`.
-The command checks the package version and patch points, then runs `qmllint` against a
-temporary patched copy. `apply` uses `pkexec install` to update the packaged
-menu, keeping its original content in
-`~/.local/state/omarchy-taskbar/menu-integration/Menu.qml.original`. Root only
-installs prepared data; it never executes a user-editable setup script. Use
-`scripts/menu-integration.py revert` to restore that backup, then run
-`omarchy restart shell`. Reversal refuses to overwrite a menu changed since
-setup. The known previous pin-only integration can be upgraded using the same commands
-without replacing the original backup. Unknown changes are refused. A package
-update may replace the patched menu; check the version again
-before applying. No automatic post-update hook is installed: a future package
-version needs an explicit compatibility review, and background updates should
-not prompt for administrative authentication.
+If your Omarchy 4.0.4 installation still has the patched menu, see the
+[archived reversal instructions](https://github.com/MarlonPassos-git/omarchy-taskbar/blob/5871d7e0ed87ead5e8a4589d0a4aa96cbc7757da/docs/configuration.md#legacy-menu-patch-and-reversal)
+before upgrading Omarchy.

@@ -9,20 +9,14 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### Added
 
-- Terminal apps reuse Omarchy 4.5's dock recognition and TUI launcher, keeping
+- Terminal apps reuse Omarchy's dock recognition and TUI launcher, keeping
   their icons, running groups, pins and dedicated workspace rules aligned.
-- Vim navigation (`h/j/k/l`) in the app settings panel, with `i` for the
-  workspace name and `Ctrl+j/k` navigation while editing it.
-- Apps settings panel with `Ctrl+Shift+P`, an optional ⋯ button and native
-  shortcut tooltips. Pinning and named workspace rules can be saved independently
-  in one operation; `workspace`, `configure` and `appState` extend the IPC.
+- Taskbar commands can save pinning and named workspace rules independently
+  or together. The `appState` command reports both values.
 - Independent `workspaceRules`, with migration of legacy pin workspaces that
   preserves custom matching and settings. Only newly opened windows are routed;
   cold restarts, rule edits and event-socket recovery preserve existing windows
   and manual moves.
-- The official Omarchy Apps menu can toggle Taskbar pins with `Ctrl+P`, showing
-  saved pins without a second app list. A separate setup command validates,
-  backs up, applies, and reverses the local Omarchy 4.0.4 menu patch.
 - The `toggle` IPC command uses the existing pin persistence and window matching.
 - Persistent workspace indicators use Omarchy's native style when empty and
   rounded pills to group open app icons on each bar's monitor.
@@ -37,10 +31,15 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ### Changed
 
-- Require Omarchy 4.5 or later. The alert for lost Hyprland events uses the
+- Require Omarchy 4.6.0 or later. The alert for lost Hyprland events uses the
   native notification action to restart the Omarchy shell.
 - Hovering an occupied workspace pill shows a pointer cursor to clarify that
   clicking it switches workspaces.
+
+### Removed
+
+- The Omarchy 4.0.4 Apps menu patch and its settings button. Pinning and
+  workspace assignment remain available through the Taskbar commands.
 
 ### Fixed
 

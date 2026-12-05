@@ -1,12 +1,13 @@
 # Workspace acceptance test
 
 The workspace regression runs against a real Omarchy desktop in a disposable
-QEMU/KVM VM. It uses the official installed stable image and its `vm-boot`
+QEMU/KVM VM. It uses an official installed image and its `vm-boot`
 launcher, which creates a fresh copy-on-write disk and SSH key for every run.
 The host desktop is not the target of any Hyprland command or keypress.
 
 ## Run
 
+Use an installed Omarchy image at version 4.6.0 or later.
 Host requirements: Linux with readable/writable `/dev/kvm`, Python 3.11+,
 OpenSSH, `qemu-system-x86_64` and `qemu-img`. The guest uses 4 GiB RAM and two
 virtual CPUs. The first download is several GiB; subsequent runs reuse the
@@ -14,36 +15,39 @@ verified image. No host administrative privileges are required.
 
 ```bash
 ./bin/test-e2e --download-image \
-  --image-dir "$HOME/.cache/omarchy-taskbar-vm/stable"
+  --image-dir "$HOME/.cache/omarchy-taskbar-vm/stable-4.6"
 ```
 
-The test reads the installed compatibility configuration from
-`~/.config/hypr/legacy_workspaces.lua`. To test another revision, pass
-`--workspace-config /absolute/path/to/legacy_workspaces.lua`. It copies that
-file and the current checkout's plugin into the guest, without changing either
-host installation. The config must implement the `DP-1: 1–5`,
-`HDMI-A-1: 6–0` layout over Omarchy's per-monitor blocks.
-The repository version is `scripts/legacy-workspaces.lua`; pass
-`--workspace-config scripts/legacy-workspaces.lua` to test it before installing.
+If the stable VM feed has yet to publish 4.6, select the official edge image in
+a separate cache directory. Edge can differ from the stable release.
+
+```bash
+./bin/test-e2e --download-image --image-channel edge \
+  --image-dir "$HOME/.cache/omarchy-taskbar-vm/edge-4.6"
+```
+
+The test installs the current checkout's plugin and
+`scripts/legacy-workspaces.lua` in the guest. To test a different config, pass
+`--workspace-config /absolute/path/to/legacy_workspaces.lua`. The config must
+implement `DP-1: 1–5` and `HDMI-A-1: 6–0` over Omarchy's per-monitor blocks.
 
 Once downloaded, omit `--download-image` for an offline run:
 
 ```bash
-./bin/test-e2e --image-dir "$HOME/.cache/omarchy-taskbar-vm/stable"
+./bin/test-e2e --image-dir "$HOME/.cache/omarchy-taskbar-vm/stable-4.6"
 ```
 
-`image.json` records the upstream version and SHA-256. The runner verifies the
-disk and all four boot files before executing the official launcher. An
-existing directory keeps its recorded version; choose a new directory to test
-a newer stable image. Checksums detect corruption, not independent publisher
-authentication.
+`image.json` records the installed Omarchy package version, channel, and
+SHA-256. The runner checks the version before downloading the disk and
+verifies the disk and all four boot files before executing the launcher.
+Choose a new directory to test a newer image.
 
 ## Watch the test
 
 Add `--watch` to open both guest monitors side by side in an `mpv` window:
 
 ```bash
-./bin/test-e2e --watch --image-dir "$HOME/.cache/omarchy-taskbar-vm/stable"
+./bin/test-e2e --watch --image-dir "$HOME/.cache/omarchy-taskbar-vm/stable-4.6"
 ```
 
 This mode additionally requires `mpv` and a graphical session on the host. After the fixture is ready,
@@ -78,18 +82,17 @@ that VNC port for its own VM display.
    in for keyboard input.
 7. Reload Hyprland, restart the complete shell and repeat those keyboard and
    bar checks. The migrated window must survive.
-8. After migration and reload checks, create occupied numeric workspaces
-   outside each monitor's configured range. Without another reload, verify
-   that each window stays on its monitor, moves into a free reachable slot,
-   and that the bar returns to its configured numeric range. This protects
-   against workspaces created later by native navigation or applications.
-9. Empty the guest's monitor state file and open real Foot windows in the
+8. Empty the guest's monitor state file and open real Foot windows in the
    named workspaces `PrettyZap` and `Obsidian`, one per monitor. Both bars must
    retain their numeric ranges and show the named workspace's window icon.
-10. Restore only the physical identities in the state file, leaving connector
+9. Restore only the physical identities in the state file, leaving connector
    fields empty. Restart the shell while both named workspaces are active;
    verify the same numeric ranges and named workspaces without duplicate
    numbers. Restore the original guest state file afterward.
+10. With the named workspaces still occupied, create occupied numeric
+    workspaces outside each monitor's configured range. Verify that each
+    window stays on its monitor and moves into a free reachable slot without
+    a reload.
 
 `state` IPC exposes `workspaceViews`, with each mounted widget's screen,
 active workspace and the groups used by its delegates. This makes assertions
@@ -111,6 +114,10 @@ The official launcher stops the guest and removes the temporary overlay on
 exit. The verified base image and test artifacts remain. This suite is
 separate from `./bin/test`; it must not run implicitly on a normal unit-test or
 headless CI invocation.
+
+Validated on 2026-12-05 with the official Edge image `2026.12.05.531`
+(`4.6.0.r8907.ge4d74ab-1`). All 40 keyboard cases passed, along with migration,
+named workspaces after a shell restart, and new workspaces on both monitors.
 
 Validated on 2026-11-06 against the official stable image `4.5.0-3`: migration,
 both bar views and all 40 keyboard cases passed. Running the regression with
@@ -139,4 +146,4 @@ The earlier local POC and installed 4.0.3 base remain in
 `~/.cache/omarchy-taskbar-vm/`. Its October 5 artifacts include a completed
 plugin lifecycle scenario. This checkout no longer contained `bin/poc-vm` or
 the scenario source, and 4.0.3 predates per-monitor workspace blocks. The new
-runner targets 4.5+ and does not change that historical base.
+runner targets Omarchy 4.6 and later.

@@ -5,9 +5,8 @@ manifest.json      plugin declaration and setting schema
 BarWidget.qml      the widget the bar mounts
 AppModel.js        entry normalization, window matching, pin serialization, independent workspace rules and migration
 NativeApps.qml     adapter for the installed Omarchy dock's terminal identities and official launch path
-scripts/menu-integration.py   patches the installed Apps menu after a compatibility check
-bin/test           runs the pure AppModel tests
-__tests__/         behavior coverage for AppModel
+bin/test           runs unit and headless integration tests
+__tests__/         unit, integration and workspace acceptance tests
 ```
 
 Two things worth knowing before changing this code:
@@ -19,13 +18,10 @@ duck-types on `length` instead. Trusting `Array.isArray` silently drops every
 pinned app at cold start while still working under hot-reload, which makes it a
 nasty one to catch — always test with `omarchy restart shell`, not just a save.
 
-**Pins and workspace rules are persisted in-process.** Omarchy 4.0.3 capability-scopes plugin
-shell access: only kind "bar" plugins may call `mutateShellConfig`, so the
-widget persists through `updateEntryInline` — the seam a host permits for
-writing its own bar layout entry — and falls back to the ungated mutator on
-hosts where `updateEntryInline` is absent. Both write the entry wholesale, so
-edits merge the currently stored settings rather than building them from
-scratch. The tidier `omarchy bar set <id> apps '[…]' --json` still cannot be
+**Pins and workspace rules are persisted in-process.** The widget writes its
+own bar layout entry through Omarchy's `updateEntryInline` API. Edits merge the
+currently stored settings before writing the entry. The command
+`omarchy bar set <id> apps '[…]' --json` still cannot be
 used: it forwards through `qs ipc call`, which splits every argument on
 commas, so any array past one element arrives as extra positional arguments
 and the call is rejected.
@@ -48,6 +44,12 @@ Run the complete test suite with:
 ./bin/test
 ```
 
+GitHub Actions runs these tests on code changes in pull requests and pushes
+to `master`. The job uses Node.js 24, Arch Linux's Quickshell, and the shell
+components from the pinned Omarchy 4.6.0 release. It also checks the plugin
+manifest and the Lua and Python scripts. Documentation-only changes skip the
+workflow. The VM suite runs separately.
+
 To check the installed desktop after login or a shell restart, run:
 
 ```bash
@@ -63,14 +65,8 @@ If it reports a missing layout entry, restore that entry from a configuration
 backup, including its pins and workspace rules; restarting the shell alone
 cannot recover settings removed from the saved file.
 
-For the workspace keyboard regression in a disposable Omarchy 4.5+ VM, see
+For the workspace keyboard regression in a disposable Omarchy 4.6+ VM, see
 [the VM acceptance test](vm-poc.md).
-
-Run it against the official installed stable image with:
-
-```bash
-./bin/test-e2e --download-image --image-dir "$HOME/.cache/omarchy-taskbar-vm/stable"
-```
 
 **Shared work and event delivery.** The first taskbar instance owns the passive
 Hyprland event-delivery monitor, routing queries and icon scan. Other monitors
@@ -100,15 +96,13 @@ monitor, active workspace, active window address, window count and routing basel
 
 **Native terminal apps.** `NativeApps.qml` imports `claimingEntryId` directly
 from the installed `$OMARCHY_PATH/shell/plugins/dock/DockModel.js` (default
-`/usr/share/omarchy`). This is an internal Omarchy 4.5 helper: if it is missing,
+`/usr/share/omarchy`). If the internal Omarchy helper is missing,
 class-based matching remains available. Associations are cached until desktop
 entries change. Both live windows and routing snapshots retain their raw class
 and gain the associated desktop ID, so pins, workspace icons and new-window
 rules agree without persisting derived identities.
 
-Launches use the host's AppLibrary when available. Because Omarchy 4.5 only
-exposes that service to menu plugins, the bar otherwise launches terminal
-entries through `omarchy-launch-tui` and graphical entries through
+The bar launches terminal entries through `omarchy-launch-tui` and graphical entries through
 `uwsm-app -- gtk-launch`. Explicit user commands retain their original behavior.
 Typing a command inside an ordinary terminal does not give its window a new
 identity. `NativeApps.integration.spec.js` exercises the installed native helper
@@ -116,11 +110,3 @@ with controlled desktop entries in headless Quickshell, including entry refresh,
 workspace routing, launch arguments and the missing-helper fallback.
 Its recognition cases also cover the terminal-entry scenarios from
 [Omarchy v4.5.0's dock tests](https://github.com/omacom/omarchy/blob/v4.5.0/test/shell.d/dock-test.sh#L86-L95).
-
-The Apps integration embeds `scripts/menu/settings-state.qml` and
-`scripts/menu/settings-panel.qml` into the generated Menu.qml. Keep those
-fragments with the integration script. The IPC uses primitive arguments; the
-panel reads saved state through `appState` and writes both controls through
-`configure`. Tests exercise the real widget persistence functions with a host
-facade, including failed writes. Menu upgrade checks compare the installed
-checksum and a known generated patch before using the original backup.
