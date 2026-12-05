@@ -3,6 +3,7 @@
 [![Plugin version 0.4.3](https://img.shields.io/badge/version-0.4.3-blue)](manifest.json)
 [![CI](https://github.com/MarlonPassos-git/omart-taskbar-plus/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/MarlonPassos-git/omart-taskbar-plus/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![SonarQube Cloud Quality Gate][sonar-quality-gate]][sonar-dashboard]
 [![SonarQube Cloud security rating][sonar-security]][sonar-dashboard]
 [![SonarQube Cloud reliability rating][sonar-reliability]][sonar-dashboard]
 [![SonarQube Cloud maintainability rating][sonar-maintainability]][sonar-dashboard]
@@ -49,6 +50,7 @@ Omart Taskbar Plus is an independent fork of
 [Joey Vigil's Taskbar](https://github.com/joeyvigil/omarchy-taskbar).
 
 [sonar-dashboard]: https://sonarcloud.io/summary/overall?id=MarlonPassos-git_omart-taskbar-plus&branch=master
+[sonar-quality-gate]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=alert_status
 [sonar-security]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=security_rating
 [sonar-reliability]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=reliability_rating
 [sonar-maintainability]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=sqale_rating
