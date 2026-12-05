@@ -2,5 +2,13 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>MarlonPassos-git/marlon-passos-toolkit//packages/renovate-config/default.json#renovate-config-v1.0.0"
+  ],
+  "packageRules": [
+    {
+      "description": "Keep CI on Node.js 24 LTS",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["node"],
+      "allowedVersions": ">=24.0.0 <25"
+    }
   ]
 }
