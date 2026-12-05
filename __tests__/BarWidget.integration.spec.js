@@ -9,7 +9,7 @@ const omarchyPath = process.env.OMARCHY_PATH || "/usr/share/omarchy"
 const hasHost = fs.existsSync(path.join(omarchyPath, "shell/Ui/BarWidget.qml"))
 const hasQs = spawnSync("qs", ["--version"]).status === 0
 
-test("bar indexes icons on 4.5 and refreshes both monitors from 4.6 icon revisions", {
+test("bar loads and refreshes the shared icon index from Omarchy icon revisions", {
   skip: !hasQs || !hasHost ? "requires Quickshell and Omarchy bar components" : false
 }, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "taskbar-icons-"))
@@ -32,6 +32,7 @@ test("bar indexes icons on 4.5 and refreshes both monitors from 4.6 icon revisio
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="blue"/></svg>'
     fs.writeFileSync(path.join(userIcons, "taskbar-themed-test.svg"), svg)
     fs.writeFileSync(path.join(systemIcons, "taskbar-system-test.svg"), svg)
+    fs.writeFileSync(revision, "100\t1\n")
     fs.writeFileSync(path.join(directory, "shell.qml"), `import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -66,18 +67,14 @@ ShellRoot {
         var firstUrl = first.iconSource("taskbar-themed-test")
         var secondUrl = second.iconSource("taskbar-themed-test")
         if (root.stage === 0) {
-          if (!firstUrl.startsWith("file:") || themedImage.status !== Image.Ready) return
-          root.check(firstUrl === secondUrl && !firstUrl.includes("?theme="), "4.5 fallback did not load the shared index")
+          if (!firstUrl.endsWith("?theme=100") || themedImage.status !== Image.Ready) return
+          root.check(firstUrl === secondUrl, "initial revision did not reach both widgets")
           root.systemSource = second.iconSource("taskbar-system-test")
           root.check(root.systemSource.startsWith("file:"), "missing system icon")
-          stamp.setText("100\\t1\\n")
-        } else if (root.stage === 1) {
-          if (!secondUrl.endsWith("?theme=100")) return
-          root.check(firstUrl === secondUrl, "first revision did not reach both widgets")
           // Introduce a new path and let its link revision trigger discovery.
           newIcon.setText(${JSON.stringify(svg)})
           stamp.setText("200\\t2\\n")
-        } else if (root.stage === 2) {
+        } else if (root.stage === 1) {
           if (!secondUrl.endsWith("?theme=200") || !second.iconSource("taskbar-new-test").startsWith("file:")) return
           stamp.setText("300\\t2\\n")
         } else {

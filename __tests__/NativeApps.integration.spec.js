@@ -22,7 +22,6 @@ import "AppModel.js" as AppModel
 ShellRoot {
   id: root
   property var commands: []
-  property var launches: []
   function check(ok, message) { if (!ok) throw new Error(message) }
   NativeApps {
     id: nativeApps
@@ -38,10 +37,6 @@ ShellRoot {
     id: unavailable
     omarchyPath: "/nonexistent-taskbar-test"
     desktopEntries: []
-  }
-  QtObject {
-    id: library
-    function launch(id, label) { root.launches.push([id, label]) }
   }
   Timer {
     interval: 1
@@ -84,13 +79,10 @@ ShellRoot {
         root.check(unavailable.resolveWindows(raw)[0].appId === raw[0].appId, "missing native dock lost raw identity")
         root.check(unavailable.resolveWindows(raw)[0].desktopId === "", "missing native dock invented identity")
 
-        nativeApps.launch({runInTerminal:true,command:["nvim","a b.txt","%F","$(touch /tmp/should-not-run)"]}, "editor", "Editor")
+        nativeApps.launch({runInTerminal:true,command:["nvim","a b.txt","%F","$(touch /tmp/should-not-run)"]}, "editor")
         root.check(JSON.stringify(root.commands[0]) === JSON.stringify(["omarchy-launch-tui","nvim","a b.txt","$(touch /tmp/should-not-run)"]), "TUI launch arguments changed")
-        nativeApps.launch({runInTerminal:false}, "browser", "Browser")
+        nativeApps.launch({runInTerminal:false}, "browser")
         root.check(JSON.stringify(root.commands[1]) === JSON.stringify(["uwsm-app","--","gtk-launch","browser.desktop"]), "graphical launch changed")
-        nativeApps.appLibrary = library
-        nativeApps.launch({runInTerminal:true,command:["nvim"]}, "editor", "Editor")
-        root.check(root.commands.length === 2 && root.launches[0][0] === "editor", "available native library bypassed")
         console.log("NATIVE_APPS_OK")
       } catch (error) { console.error(String(error)) }
       Qt.quit()

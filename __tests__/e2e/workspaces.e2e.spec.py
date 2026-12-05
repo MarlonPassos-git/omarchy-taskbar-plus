@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import signal
@@ -24,6 +25,7 @@ PLUGIN_ID = "io.github.joeyvigil.taskbar"
 PLUGIN_FILES = ("manifest.json", "BarWidget.qml", "AppModel.js", "NativeApps.qml",
                 "HyprlandConnection.qml", "HyprlandSnapshot.js", "LICENSE")
 MONITORS = ("DP-1", "HDMI-A-1")
+WORKSPACE_STATE_FILE = '"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/workspaces"'
 SESSION = """set -euo pipefail
 export OMARCHY_PATH=/usr/share/omarchy
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
@@ -55,8 +57,16 @@ def check(condition, message):
     print(f"ok - {message}", flush=True)
 
 
+def check_image_version(manifest):
+    version = manifest.get("omarchy_version", "")
+    match = re.match(r"^(\d+)\.(\d+)\.(\d+)(rc\d+)?(?=\.r|-|$)", version)
+    if not match or (*map(int, match.group(1, 2, 3)), not match[4]) < (4, 6, 0, True):
+        raise ValueError(f"Omarchy image version {version!r}; expected 4.6.0 or later")
+
+
 def verify_image(directory):
     manifest = json.loads((directory / "image.json").read_text())
+    check_image_version(manifest)
     expected = {"base.qcow2": manifest["vm"]["sha256"]}
     for line in (directory / "SHA256SUMS").read_text().splitlines():
         digest, name = line.split()
@@ -70,7 +80,7 @@ def verify_image(directory):
     return manifest
 
 
-def download_image(directory):
+def download_image(directory, channel):
     directory.mkdir(parents=True, exist_ok=True)
 
     def download(url, name):
@@ -86,8 +96,17 @@ def download_image(directory):
                 stream.write(chunk)
         partial.replace(target)
 
-    download("https://nightly.omarchy.org/stable/latest.json", "image.json")
-    manifest = json.loads((directory / "image.json").read_text())
+    manifest_path = directory / "image.json"
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text())
+    else:
+        with urllib.request.urlopen(f"https://nightly.omarchy.org/{channel}/latest.json", timeout=60) as response:
+            manifest = json.load(response)
+    if manifest["channel"] != channel:
+        raise ValueError(f"Omarchy image channel {manifest['channel']!r} in {directory}; expected {channel!r}")
+    check_image_version(manifest)
+    if not manifest_path.is_file():
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     download(manifest["vm"]["url"], "base.qcow2")
     for name in ("vmlinuz", "initrd", "cmdline", "vm-boot", "SHA256SUMS"):
         download(manifest["vm"]["unpacked"] + name, name)
@@ -306,8 +325,15 @@ def views(vm):
 
 
 def blocks(vm):
-    rows = vm.run('cat "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-workspaces"')
-    return {fields[1]: int(fields[0]) for line in rows.splitlines() if len(fields := line.split("\t")) >= 3}
+    rows = vm.run("cat " + WORKSPACE_STATE_FILE)
+    assignments = [line.split("\t", 2) for line in rows.splitlines()]
+    connectors = {connector: int(block) for block, connector, _ in assignments if connector}
+    identities = {identity: int(block) for block, _, identity in assignments}
+    for monitor in vm.data("hyprctl -j monitors"):
+        name = monitor["name"]
+        if name not in connectors:
+            connectors[name] = identities[monitor["description"] or name]
+    return connectors
 
 
 def check_shortcuts(vm, owned_blocks, phase):
@@ -440,11 +466,10 @@ def named_workspace_regression(vm):
         monitor: [owned_blocks[monitor] * 10 + slot for slot in slots]
         for monitor, slots in {"DP-1": range(1, 6), "HDMI-A-1": range(6, 11)}.items()
     }
-    state_path = '"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-workspaces"'
-    original = vm.run("cat " + state_path)
+    original = vm.run("cat " + WORKSPACE_STATE_FILE)
 
     def write_state(content):
-        vm.run("printf %s " + shlex.quote(content) + " >" + state_path)
+        vm.run("printf %s " + shlex.quote(content) + " >" + WORKSPACE_STATE_FILE)
 
     def named_views_ready():
         mounted = views(vm)
@@ -496,14 +521,16 @@ def named_workspace_regression(vm):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image-dir", type=Path, required=True,
-                        help="verified Omarchy 4.5+ image directory; see docs/vm-poc.md")
+                        help="verified Omarchy 4.6+ image directory; see docs/vm-poc.md")
     parser.add_argument("--download-image", action="store_true",
-                        help="download the official stable image into --image-dir before testing")
+                        help="download an official Omarchy VM image into --image-dir before testing")
+    parser.add_argument("--image-channel", choices=("stable", "edge"), default="stable",
+                        help="official image channel used with --download-image (default: stable)")
     parser.add_argument("--watch", action="store_true",
                         help="open a view-only live preview of both guest monitors in mpv")
     parser.add_argument("--workspace-config", type=Path,
-                        default=Path.home()/".config/hypr/legacy_workspaces.lua",
-                        help="actual installed workspace compatibility config to test")
+                        default=ROOT/"scripts/legacy-workspaces.lua",
+                        help="workspace configuration to test (default: the current checkout)")
     parser.add_argument("--artifacts", type=Path,
                         default=Path.home()/".cache/omarchy-taskbar-vm/e2e-runs"/time.strftime("%Y%m%d-%H%M%S"))
     args = parser.parse_args()
@@ -511,9 +538,12 @@ def main():
         parser.error("--watch requires mpv on the host PATH")
     image = args.image_dir.expanduser().resolve()
     config = args.workspace_config.expanduser().resolve(strict=True)
-    if args.download_image:
-        download_image(image)
-    metadata = verify_image(image)
+    try:
+        if args.download_image:
+            download_image(image, args.image_channel)
+        metadata = verify_image(image)
+    except ValueError as error:
+        parser.error(str(error))
     args.artifacts = args.artifacts.expanduser().resolve()
     args.artifacts.mkdir(parents=True, exist_ok=False)
     evidence = {"image": metadata, "workspaceConfig": str(config),
@@ -531,8 +561,10 @@ def main():
         if args.watch:
             vm.start_preview()
         regression(vm)
-        runtime_workspace_regression(vm)
+        # Keep occupied named workspaces alive while numeric workspaces are
+        # created and normalized. Hyprland 0.57 gives the named ones no Lua ID.
         named_workspace_regression(vm)
+        runtime_workspace_regression(vm)
         evidence["result"] = "passed"
     except (Exception, KeyboardInterrupt) as error:
         evidence.update(result="failed", error=str(error))

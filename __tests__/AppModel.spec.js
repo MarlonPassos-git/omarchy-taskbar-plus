@@ -130,7 +130,7 @@ test("quotes arbitrary text as a Lua string", () => {
   assert.equal(AppModel.luaQuoted("a\\b\"c\nd"), '"a\\\\b\\"c\\nd"')
 })
 
-test("uses Omarchy 4.5 physical monitor blocks and local slot labels", () => {
+test("uses Omarchy physical monitor blocks and local slot labels", () => {
   const blocks = AppModel.monitorWorkspaceBlocks("0\tHDMI-A-1\tLG\n1\tDP-1\tLG Wide\ninvalid\tDP-2\tBad\n")
   assert.equal(AppModel.monitorWorkspaceBlock(blocks, "DP-1", 2), 1)
   assert.equal(AppModel.monitorWorkspaceBlock(blocks, "HDMI-A-1", 12), 0)
