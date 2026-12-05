@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "io.github.joeyvigil.taskbar",
-  "name": "Omart Taskbar Plus",
-  "version": "0.4.3",
+  "name": "Omart",
+  "version": "0.4.3-beta.1",
   "author": "Marlon Passos",
   "contributors": [
     "Joey Vigil"
@@ -16,7 +16,7 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "Omart Taskbar Plus",
+    "displayName": "Omart",
     "description": "Pinned apps with running indicators and optional dedicated named workspaces",
     "category": "Launcher",
     "allowMultiple": false,
