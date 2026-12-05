@@ -46,8 +46,9 @@ Run the complete test suite with:
 
 GitHub Actions uses Node.js 26 LTS, Arch Linux's Quickshell, and the shell
 components from the pinned Omarchy 4.6.0 release. Pull requests and pushes to
-`master` run the checks below, plus the manifest, Lua and Python syntax checks.
-Documentation-only changes skip the workflow. The VM suite runs separately.
+`master` run Biome, Ruff, QML lint, and the headless test suite in parallel.
+The headless job also checks the manifest, Lua and Python syntax. Documentation-only
+changes skip the workflow. The VM suite runs separately.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -63,12 +64,15 @@ its bundled rule. The Qt 6 `qmllint` check covers QML and both Qt JavaScript
 libraries, including syntax, imports, and duplicate bindings. It defaults to
 the installed Omarchy shell and Qt 6 tools. Set `OMARCHY_PATH` for a different
 Omarchy tree or `QMLLINT` for a different Qt 6 executable.
+The Arch CI job reports import diagnostics as warnings because its Quickshell
+build reports an import diagnostic for `Quickshell.Hyprland`.
 
 ### SonarQube Cloud
 
-The CI scan checks code quality and security and imports `coverage/lcov.info`.
-That report covers the Node.js tests for `AppModel.js`. Quickshell integration
-tests run in the same job and report their results separately.
+The SonarQube job runs in parallel with the other checks. It generates
+`coverage/lcov.info` from the Node.js unit tests for `AppModel.js` and checks
+code quality and security. The headless job reports Quickshell integration
+test results separately.
 
 To switch the existing SonarQube Cloud project from automatic analysis to CI
 analysis, add a repository secret named `SONAR_TOKEN`, turn off automatic

@@ -22,6 +22,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  biome:
+    name: Biome
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+
+  ruff:
+    name: Ruff
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+        with:
+          version: '0.17.6'
+          args: check --output-format=github .
+
+  qml:
+    name: QML lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      image: docker.io/library/archlinux@sha256:5d5afbcdeaddc1d57f4ac5dcd65d71d9f4d68469aec2e5398ca9d1406548abc8
+    steps:
+      - name: Install Qt and Quickshell
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm git quickshell qt6-declarative
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out Omarchy 4.6.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: omacom/omarchy
+          ref: 1b37ae97a9c2f52ed8ad156182f6b6505175d10e # v4.6.0
+          path: .omarchy
+          persist-credentials: false
+      - name: Check QML and Qt JavaScript with qmllint
+        # Arch's Quickshell emits an import diagnostic for Quickshell.Hyprland in CI.
+        env:
+          QMLLINT_IMPORT_LEVEL: warning
+        run: OMARCHY_PATH="$PWD/.omarchy" ./bin/lint-qml
+
   tests:
     name: Omarchy 4.6 headless tests
     runs-on: ubuntu-24.04
@@ -36,14 +94,10 @@ jobs:
         run: |
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm git lua python quickshell qt6-declarative unzip
-
-      - name: Check out Omarchy Taskbar Plus
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          pacman -Syu --noconfirm git lua python quickshell
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-
       - name: Check out Omarchy 4.6.0
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,50 +105,41 @@ jobs:
           ref: 1b37ae97a9c2f52ed8ad156182f6b6505175d10e # v4.6.0
           path: .omarchy
           persist-credentials: false
-
-      - name: Set up Node.js 26 LTS
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Check JavaScript and JSON with Biome
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm lint
-
-      - name: Check Python with Ruff
-        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
-        with:
-          version: '0.17.6'
-          args: check --output-format=github .
-
-      - name: Check QML and Qt JavaScript with qmllint
-        run: OMARCHY_PATH="$PWD/.omarchy" pnpm lint:qml
-
       - name: Validate manifest and scripts
         run: |
           node -e 'JSON.parse(require("node:fs").readFileSync("manifest.json", "utf8"))'
           luac -p scripts/legacy-workspaces.lua
           python -m py_compile __tests__/e2e/workspaces.e2e.spec.py
-
       - name: Run tests with the Omarchy shell components
         run: |
           export OMARCHY_PATH="$PWD/.omarchy"
           qs --version
           test -f "$OMARCHY_PATH/shell/Ui/BarWidget.qml"
           test -f "$OMARCHY_PATH/shell/plugins/dock/DockModel.js"
-          pnpm test:coverage
+          ./bin/test
 
+  sonar:
+    name: SonarQube Cloud
+    if: vars.SONAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Run unit tests and generate LCOV
+        run: ./bin/test-coverage
       - name: Prepare Qt JavaScript for SonarQube
-        if: vars.SONAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         # Qt's directive is not ECMAScript. A comment keeps file paths and coverage line numbers.
         run: sed -i '1s/^\.pragma library$/\/\/ .pragma library/' AppModel.js HyprlandSnapshot.js
-
       - name: Check security, code quality, and coverage with SonarQube
-        if: vars.SONAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

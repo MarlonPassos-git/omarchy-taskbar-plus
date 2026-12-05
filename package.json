@@ -6,7 +6,7 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "lint:qml": "./bin/lint-qml",
-    "test:coverage": "mkdir -p coverage && ./bin/test --experimental-test-coverage --test-coverage-include=AppModel.js --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info"
+    "test:coverage": "./bin/test-coverage"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.4",

@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+mkdir -p coverage
+exec node --test --experimental-test-coverage --test-coverage-include=AppModel.js \
+  --test-reporter=spec --test-reporter-destination=stdout \
+  --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \
+  __tests__/AppModel.spec.js
