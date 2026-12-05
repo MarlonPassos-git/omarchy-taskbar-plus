@@ -361,12 +361,13 @@ export function workspacePreviewGroups(workspaces, windows, monitorName, maxIcon
     if (monitorName && workspace.monitorName !== monitorName) continue
 
     const id = Number(workspace.id)
+    const isNumeric = id > 0
     const open = workspaceWindows(allWindows, name)
-    if (!open.length && !(id > 0)) continue
+    if (!open.length && !isNumeric) continue
     const group = {
       id,
       name,
-      label: id > 0 ? localWorkspaceLabel(id) : name,
+      label: isNumeric ? localWorkspaceLabel(id) : name,
       windows: open.slice(0, limit),
       overflow: Math.max(0, open.length - limit)
     }

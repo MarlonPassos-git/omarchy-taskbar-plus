@@ -4,7 +4,7 @@ function address(value) {
 }
 
 export function parse(text) {
-  var parts = JSON.parse(text)
+  const parts = JSON.parse(text)
   if (!Array.isArray(parts) || parts.length !== 4
       || !Array.isArray(parts[0]) || !Array.isArray(parts[1])
       || !Array.isArray(parts[2]) || !parts[3] || typeof parts[3] !== "object") {
