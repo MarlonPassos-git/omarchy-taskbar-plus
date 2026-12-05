@@ -6,7 +6,6 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
@@ -15,10 +14,10 @@ import socket
 import subprocess
 import tarfile
 import time
-import uuid
 import urllib.parse
 import urllib.request
-
+import uuid
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ID = json.loads((ROOT / "manifest.json").read_text())["id"]
@@ -366,7 +365,7 @@ def check_shortcuts(vm, owned_blocks, phase):
 def regression(vm):
     owned_blocks = blocks(vm)
     right_old = owned_blocks["HDMI-A-1"] * 10 + 1
-    vm.lua(f'hl.dispatch(o.workspaces.focus(1, "HDMI-A-1"))')
+    vm.lua('hl.dispatch(o.workspaces.focus(1, "HDMI-A-1"))')
     vm.run('setsid foot --app-id=taskbar-e2e-legacy sh -c "exec sleep infinity" >/tmp/taskbar-e2e/foot.log 2>&1 </dev/null &')
     window = wait_for("legacy window", lambda: next((client for client in vm.data("hyprctl -j clients")
                       if client["class"] == "taskbar-e2e-legacy"), None))

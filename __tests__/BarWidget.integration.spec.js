@@ -10,7 +10,7 @@ const hasHost = fs.existsSync(path.join(omarchyPath, "shell/Ui/BarWidget.qml"))
 const hasQs = spawnSync("qs", ["--version"]).status === 0
 
 test("bar loads and refreshes the shared icon index from Omarchy icon revisions", {
-  skip: !hasQs || !hasHost ? "requires Quickshell and Omarchy bar components" : false
+  skip: !hasQs || !hasHost ? "requires Quickshell and Omarchy bar components" : false,
 }, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "taskbar-icons-"))
   try {
@@ -22,18 +22,28 @@ test("bar loads and refreshes the shared icon index from Omarchy icon revisions"
     const systemData = path.join(directory, "system")
     const systemIcons = path.join(systemData, "icons/hicolor/scalable/apps")
     const revision = path.join(home, ".local/state/omarchy/current/icons.revision")
-    for (const dir of [plugin, userIcons, systemIcons, path.dirname(revision)]) fs.mkdirSync(dir, { recursive: true })
+    for (const dir of [plugin, userIcons, systemIcons, path.dirname(revision)])
+      fs.mkdirSync(dir, { recursive: true })
     fs.mkdirSync(runtime, { mode: 0o700 })
-    for (const name of ["BarWidget.qml", "AppModel.js", "NativeApps.qml", "HyprlandConnection.qml", "HyprlandSnapshot.js"])
+    for (const name of [
+      "BarWidget.qml",
+      "AppModel.js",
+      "NativeApps.qml",
+      "HyprlandConnection.qml",
+      "HyprlandSnapshot.js",
+    ])
       fs.copyFileSync(path.join(__dirname, "..", name), path.join(plugin, name))
     for (const name of ["Commons", "Ui"])
       fs.symlinkSync(path.join(omarchyPath, "shell", name), path.join(directory, name))
 
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="blue"/></svg>'
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="blue"/></svg>'
     fs.writeFileSync(path.join(userIcons, "taskbar-themed-test.svg"), svg)
     fs.writeFileSync(path.join(systemIcons, "taskbar-system-test.svg"), svg)
     fs.writeFileSync(revision, "100\t1\n")
-    fs.writeFileSync(path.join(directory, "shell.qml"), `import QtQuick
+    fs.writeFileSync(
+      path.join(directory, "shell.qml"),
+      `import QtQuick
 import Quickshell
 import Quickshell.Io
 import "plugin" as Taskbar
@@ -88,12 +98,22 @@ ShellRoot {
       } catch (error) { console.error(String(error)); Qt.quit() }
     }
   }
-}`)
+}`
+    )
 
     const result = spawnSync("qs", ["-p", directory, "--no-color"], {
-      env: { ...process.env, HOME: home, XDG_DATA_HOME: dataHome, XDG_DATA_DIRS: systemData,
-        XDG_RUNTIME_DIR: runtime, QT_QPA_PLATFORM: "offscreen", HYPRLAND_INSTANCE_SIGNATURE: "", OMARCHY_PATH: omarchyPath },
-      encoding: "utf8", timeout: 15000
+      env: {
+        ...process.env,
+        HOME: home,
+        XDG_DATA_HOME: dataHome,
+        XDG_DATA_DIRS: systemData,
+        XDG_RUNTIME_DIR: runtime,
+        QT_QPA_PLATFORM: "offscreen",
+        HYPRLAND_INSTANCE_SIGNATURE: "",
+        OMARCHY_PATH: omarchyPath,
+      },
+      encoding: "utf8",
+      timeout: 15000,
     })
     assert.equal(result.status, 0, result.stdout + result.stderr)
     assert.match(result.stdout + result.stderr, /ICON_REVISIONS_OK/)

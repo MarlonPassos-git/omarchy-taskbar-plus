@@ -1,0 +1,15 @@
+{
+  "name": "omarchy-taskbar-plus",
+  "private": true,
+  "packageManager": "pnpm@11.11.0",
+  "scripts": {
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "lint:qml": "./bin/lint-qml",
+    "test:coverage": "mkdir -p coverage && ./bin/test --experimental-test-coverage --test-coverage-include=AppModel.js --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.4",
+    "@m-p-toolkit/biome-config": "2.0.0"
+  }
+}

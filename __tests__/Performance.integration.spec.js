@@ -7,16 +7,24 @@ const test = require("node:test")
 
 const hasQs = spawnSync("qs", ["--version"]).status === 0
 
-test("routing queries stay idle without rules and ignore focus events; keyed delegates survive changes", { skip: !hasQs }, () => {
+test("routing queries stay idle without rules and ignore focus events; keyed delegates survive changes", {
+  skip: !hasQs,
+}, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "taskbar-performance-"))
   try {
     for (const name of ["HyprlandConnection.qml", "HyprlandSnapshot.js", "AppModel.js"])
       fs.copyFileSync(path.join(__dirname, "..", name), path.join(directory, name))
-    fs.writeFileSync(path.join(directory, "hyprctl"), `#!/bin/bash
+    fs.writeFileSync(
+      path.join(directory, "hyprctl"),
+      `#!/bin/bash
 printf '%s\\n' "$*" >> "$TASKBAR_QUERY_LOG"
 if [[ "$*" == *activewindow* ]]; then echo '{}'; else echo '[]'; fi
-`, { mode: 0o755 })
-    fs.writeFileSync(path.join(directory, "shell.qml"), `import QtQuick
+`,
+      { mode: 0o755 }
+    )
+    fs.writeFileSync(
+      path.join(directory, "shell.qml"),
+      `import QtQuick
 import Quickshell
 import "AppModel.js" as AppModel
 ShellRoot {
@@ -77,11 +85,18 @@ ShellRoot {
       } catch (error) { console.error(String(error)); Qt.quit() }
     }
   }
-}`)
+}`
+    )
     const queryLog = path.join(directory, "queries.log")
     const result = spawnSync("qs", ["-p", directory, "--no-color"], {
-      env: { ...process.env, QT_QPA_PLATFORM: "offscreen", PATH: `${directory}:${process.env.PATH}`, TASKBAR_QUERY_LOG: queryLog },
-      encoding: "utf8", timeout: 15000
+      env: {
+        ...process.env,
+        QT_QPA_PLATFORM: "offscreen",
+        PATH: `${directory}:${process.env.PATH}`,
+        TASKBAR_QUERY_LOG: queryLog,
+      },
+      encoding: "utf8",
+      timeout: 15000,
     })
     assert.equal(result.status, 0, result.stdout + result.stderr)
     assert.match(result.stdout + result.stderr, /PERFORMANCE_OK/)

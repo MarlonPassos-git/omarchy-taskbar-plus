@@ -4,14 +4,10 @@
   "name": "Omarchy Taskbar Plus",
   "version": "0.4.3-beta.1",
   "author": "Marlon Passos",
-  "contributors": [
-    "Joey Vigil"
-  ],
+  "contributors": ["Joey Vigil"],
   "license": "MIT",
   "description": "Pinned app icons with running indicators and optional dedicated named workspaces",
-  "kinds": [
-    "bar-widget"
-  ],
+  "kinds": ["bar-widget"],
   "entryPoints": {
     "barWidget": "BarWidget.qml"
   },

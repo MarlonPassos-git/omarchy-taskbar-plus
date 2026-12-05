@@ -1,0 +1,2 @@
+patchedDependencies:
+  '@m-p-toolkit/biome-config@2.0.0': patches/@m-p-toolkit__biome-config@2.0.0.patch

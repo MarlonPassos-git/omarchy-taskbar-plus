@@ -44,11 +44,38 @@ Run the complete test suite with:
 ./bin/test
 ```
 
-GitHub Actions runs these tests on code changes in pull requests and pushes
-to `master`. The job uses Node.js 26 LTS, Arch Linux's Quickshell, and the shell
-components from the pinned Omarchy 4.6.0 release. It also checks the plugin
-manifest and the Lua and Python scripts. Documentation-only changes skip the
-workflow. The VM suite runs separately.
+GitHub Actions uses Node.js 26 LTS, Arch Linux's Quickshell, and the shell
+components from the pinned Omarchy 4.6.0 release. Pull requests and pushes to
+`master` run the checks below, plus the manifest, Lua and Python syntax checks.
+Documentation-only changes skip the workflow. The VM suite runs separately.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm lint:qml
+uvx --from ruff==0.17.6 ruff check .
+pnpm test:coverage
+```
+
+Biome uses the [Marlon Passos Toolkit base preset](https://github.com/MarlonPassos-git/marlon-passos-toolkit/tree/main/packages/biome-config)
+for JSON and Node.js tests. The pnpm patch fixes the preset's relative path to
+its bundled rule. The Qt 6 `qmllint` check covers QML and both Qt JavaScript
+libraries, including syntax, imports, and duplicate bindings. It defaults to
+the installed Omarchy shell and Qt 6 tools. Set `OMARCHY_PATH` for a different
+Omarchy tree or `QMLLINT` for a different Qt 6 executable.
+
+### SonarQube Cloud
+
+The CI scan checks code quality and security and imports `coverage/lcov.info`.
+That report covers the Node.js tests for `AppModel.js`. Quickshell integration
+tests run in the same job and report their results separately.
+
+To switch the existing SonarQube Cloud project from automatic analysis to CI
+analysis, add a repository secret named `SONAR_TOKEN`, turn off automatic
+analysis in SonarQube Cloud, and set the GitHub repository variable
+`SONAR_CI_ENABLED` to `true`. The CI scan runs on `master` and on pull
+requests from branches in this repository. PRs from forks run the local checks
+without the scan credentials.
 
 To check the installed desktop after login or a shell restart, run:
 

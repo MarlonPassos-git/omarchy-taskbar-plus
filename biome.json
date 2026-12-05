@@ -1,0 +1,36 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.5.4/schema.json",
+  "extends": ["@m-p-toolkit/biome-config/base"],
+  "files": {
+    "includes": ["*.json", "__tests__/**/*.js"]
+  },
+  "overrides": [
+    {
+      "includes": ["__tests__/**/*.js"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noExcessiveLinesPerFile": { "level": "warn", "options": { "maxLines": 350 } },
+            "noMagicNumbers": "off",
+            "useFilenamingConvention": "off",
+            "useNamingConvention": {
+              "level": "error",
+              "options": {
+                "conventions": [
+                  {
+                    "selector": { "kind": "const", "scope": "global" },
+                    "formats": ["camelCase", "PascalCase", "CONSTANT_CASE"]
+                  },
+                  {
+                    "selector": { "kind": "objectLiteralProperty" },
+                    "formats": ["camelCase", "CONSTANT_CASE"]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

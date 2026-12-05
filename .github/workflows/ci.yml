@@ -36,11 +36,12 @@ jobs:
         run: |
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm git lua python quickshell
+          pacman -Syu --noconfirm git lua python quickshell qt6-declarative
 
       - name: Check out Omarchy Taskbar Plus
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check out Omarchy 4.6.0
@@ -56,6 +57,23 @@ jobs:
         with:
           node-version: '26'
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Check JavaScript and JSON with Biome
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm lint
+
+      - name: Check Python with Ruff
+        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+        with:
+          version: '0.17.6'
+          args: check --output-format=github .
+
+      - name: Check QML and Qt JavaScript with qmllint
+        run: OMARCHY_PATH="$PWD/.omarchy" pnpm lint:qml
+
       - name: Validate manifest and scripts
         run: |
           node -e 'JSON.parse(require("node:fs").readFileSync("manifest.json", "utf8"))'
@@ -68,4 +86,17 @@ jobs:
           qs --version
           test -f "$OMARCHY_PATH/shell/Ui/BarWidget.qml"
           test -f "$OMARCHY_PATH/shell/plugins/dock/DockModel.js"
-          ./bin/test
+          pnpm test:coverage
+
+      - name: Prepare Qt JavaScript for SonarQube
+        if: vars.SONAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        # Qt's directive is not ECMAScript. A comment keeps file paths and coverage line numbers.
+        run: sed -i '1s/^\.pragma library$/\/\/ .pragma library/' AppModel.js HyprlandSnapshot.js
+
+      - name: Check security, code quality, and coverage with SonarQube
+        if: vars.SONAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: -Dsonar.qualitygate.wait=true

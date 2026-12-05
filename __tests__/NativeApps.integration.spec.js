@@ -10,13 +10,15 @@ const hasNativeDock = fs.existsSync(path.join(omarchyPath, "shell/plugins/dock/D
 const hasQs = spawnSync("qs", ["--version"]).status === 0
 
 test("native terminal identities drive grouping, pins, workspace rules and launch commands", {
-  skip: !hasQs || !hasNativeDock ? "requires Quickshell and the installed Omarchy dock" : false
+  skip: !hasQs || !hasNativeDock ? "requires Quickshell and the installed Omarchy dock" : false,
 }, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "taskbar-native-apps-"))
   try {
     for (const name of ["NativeApps.qml", "AppModel.js"])
       fs.copyFileSync(path.join(__dirname, "..", name), path.join(directory, name))
-    fs.writeFileSync(path.join(directory, "shell.qml"), `import QtQuick
+    fs.writeFileSync(
+      path.join(directory, "shell.qml"),
+      `import QtQuick
 import Quickshell
 import "AppModel.js" as AppModel
 ShellRoot {
@@ -88,10 +90,12 @@ ShellRoot {
       Qt.quit()
     }
   }
-}`)
+}`
+    )
     const result = spawnSync("qs", ["-p", directory, "--no-color"], {
       env: { ...process.env, QT_QPA_PLATFORM: "offscreen" },
-      encoding: "utf8", timeout: 15000
+      encoding: "utf8",
+      timeout: 15000,
     })
     assert.equal(result.status, 0, result.stdout + result.stderr)
     assert.match(result.stdout + result.stderr, /NATIVE_APPS_OK/)

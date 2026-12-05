@@ -14,10 +14,16 @@ test("connection notification offers the native Reiniciar action", { skip: !hasQ
       fs.copyFileSync(path.join(__dirname, "..", name), path.join(directory, name))
 
     const notificationLog = path.join(directory, "notification.log")
-    fs.writeFileSync(path.join(directory, "omarchy"), `#!/bin/bash
+    fs.writeFileSync(
+      path.join(directory, "omarchy"),
+      `#!/bin/bash
 printf '%s\\0' "$@" > "$TASKBAR_NOTIFICATION_LOG"
-`, { mode: 0o755 })
-    fs.writeFileSync(path.join(directory, "shell.qml"), `import QtQuick
+`,
+      { mode: 0o755 }
+    )
+    fs.writeFileSync(
+      path.join(directory, "shell.qml"),
+      `import QtQuick
 import Quickshell
 ShellRoot {
   HyprlandConnection {
@@ -26,16 +32,18 @@ ShellRoot {
   }
   Timer { interval: 1000; running: true; onTriggered: Qt.quit() }
 }
-`)
+`
+    )
 
     const result = spawnSync("qs", ["-p", directory, "--no-color"], {
       env: {
         ...process.env,
         QT_QPA_PLATFORM: "offscreen",
         PATH: `${directory}:${process.env.PATH}`,
-        TASKBAR_NOTIFICATION_LOG: notificationLog
+        TASKBAR_NOTIFICATION_LOG: notificationLog,
       },
-      encoding: "utf8", timeout: 15000
+      encoding: "utf8",
+      timeout: 15000,
     })
     assert.equal(result.status, 0, result.stdout + result.stderr)
     const args = fs.readFileSync(notificationLog, "utf8").split("\0").slice(0, -1)

@@ -1,0 +1,12 @@
+diff --git a/base.json b/base.json
+index f153cf3d591b9fba20bf1520ae6a1a35980a5ea6..c658c090c530852196377a017aee64dbee1e5185 100644
+--- a/base.json
++++ b/base.json
+@@ -1,6 +1,6 @@
+ {
+   "$schema": "https://biomejs.dev/schemas/2.5.4/schema.json",
+-  "plugins": ["./plugins/prefer-direct-filter-callback.warn.grit"],
++  "plugins": ["./node_modules/@m-p-toolkit/biome-config/plugins/prefer-direct-filter-callback.warn.grit"],
+   "vcs": {
+     "enabled": true,
+     "clientKind": "git",

@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+
+plugin_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+omarchy_path=$(realpath "${OMARCHY_PATH:-/usr/share/omarchy}")
+qmllint="${QMLLINT:-/usr/lib/qt6/bin/qmllint}"
+import_dir=$(mktemp -d)
+trap 'rm -rf -- "$import_dir"' EXIT
+
+ln -s "$omarchy_path/shell" "$import_dir/qs"
+"$qmllint" --ignore-settings --only-explicit-categories \
+  --syntax error --syntax.duplicate-ids error --import error \
+  --duplicate-import error --duplicate-property-binding error \
+  -I "$import_dir" "$plugin_dir"/*.qml "$plugin_dir"/AppModel.js "$plugin_dir"/HyprlandSnapshot.js
