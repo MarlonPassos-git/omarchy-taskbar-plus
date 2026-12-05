@@ -51,10 +51,10 @@ jobs:
           path: .omarchy
           persist-credentials: false
 
-      - name: Set up Node.js 24
+      - name: Set up Node.js 26 LTS
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Validate manifest and scripts
         run: |
