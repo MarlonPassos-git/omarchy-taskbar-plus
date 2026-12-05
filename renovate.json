@@ -5,10 +5,10 @@
   ],
   "packageRules": [
     {
-      "description": "Keep CI on Node.js 24 LTS",
+      "description": "Keep CI on Node.js 26 LTS",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["actions/node-versions"],
-      "allowedVersions": ">=24.0.0 <25"
+      "allowedVersions": ">=26.0.0 <27"
     }
   ]
 }
