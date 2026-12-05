@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'preview.png'
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'preview.png'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Omarchy 4.6 headless tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: docker.io/library/archlinux@sha256:5d5afbcdeaddc1d57f4ac5dcd65d71d9f4d68469aec2e5398ca9d1406548abc8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install test dependencies
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm git lua python quickshell
+
+      - name: Check out Taskbar Plus
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out Omarchy 4.6.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: omacom/omarchy
+          ref: 1b37ae97a9c2f52ed8ad156182f6b6505175d10e # v4.6.0
+          path: .omarchy
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Validate manifest and scripts
+        run: |
+          node -e 'JSON.parse(require("node:fs").readFileSync("manifest.json", "utf8"))'
+          luac -p scripts/legacy-workspaces.lua
+          python -m py_compile __tests__/e2e/workspaces.e2e.spec.py
+
+      - name: Run tests with the Omarchy shell components
+        run: |
+          export OMARCHY_PATH="$PWD/.omarchy"
+          qs --version
+          test -f "$OMARCHY_PATH/shell/Ui/BarWidget.qml"
+          test -f "$OMARCHY_PATH/shell/plugins/dock/DockModel.js"
+          ./bin/test
