@@ -27,10 +27,10 @@ test("bar loads and refreshes the shared icon index from Omarchy icon revisions"
     fs.mkdirSync(runtime, { mode: 0o700 })
     for (const name of [
       "BarWidget.qml",
-      "AppModel.js",
+      "AppModel.mjs",
       "NativeApps.qml",
       "HyprlandConnection.qml",
-      "HyprlandSnapshot.js",
+      "HyprlandSnapshot.mjs",
     ])
       fs.copyFileSync(path.join(__dirname, "..", name), path.join(plugin, name))
     for (const name of ["Commons", "Ui"])

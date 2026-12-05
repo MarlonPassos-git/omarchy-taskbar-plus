@@ -10,7 +10,7 @@ const hasQs = spawnSync("qs", ["--version"]).status === 0
 test("connection notification offers the native Reiniciar action", { skip: !hasQs }, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "taskbar-notification-"))
   try {
-    for (const name of ["HyprlandConnection.qml", "HyprlandSnapshot.js"])
+    for (const name of ["HyprlandConnection.qml", "HyprlandSnapshot.mjs"])
       fs.copyFileSync(path.join(__dirname, "..", name), path.join(directory, name))
 
     const notificationLog = path.join(directory, "notification.log")

@@ -21,8 +21,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ID = json.loads((ROOT / "manifest.json").read_text())["id"]
-PLUGIN_FILES = ("manifest.json", "BarWidget.qml", "AppModel.js", "NativeApps.qml",
-                "HyprlandConnection.qml", "HyprlandSnapshot.js", "LICENSE")
+PLUGIN_FILES = ("manifest.json", "BarWidget.qml", "AppModel.mjs", "NativeApps.qml",
+                "HyprlandConnection.qml", "HyprlandSnapshot.mjs", "LICENSE")
 MONITORS = ("DP-1", "HDMI-A-1")
 WORKSPACE_STATE_FILE = '"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/workspaces"'
 SESSION = """set -euo pipefail

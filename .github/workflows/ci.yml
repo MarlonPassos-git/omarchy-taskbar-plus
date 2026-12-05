@@ -174,9 +174,6 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm test:coverage
-      - name: Prepare Qt JavaScript for SonarQube
-        # Qt's directive is not ECMAScript. A comment keeps file paths and coverage line numbers.
-        run: sed -i '1s/^\.pragma library$/\/\/ .pragma library/' AppModel.js HyprlandSnapshot.js
       - name: Check security, code quality, and coverage with SonarQube
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:

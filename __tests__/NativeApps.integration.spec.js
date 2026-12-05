@@ -14,13 +14,13 @@ test("native terminal identities drive grouping, pins, workspace rules and launc
 }, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "taskbar-native-apps-"))
   try {
-    for (const name of ["NativeApps.qml", "AppModel.js"])
+    for (const name of ["NativeApps.qml", "AppModel.mjs"])
       fs.copyFileSync(path.join(__dirname, "..", name), path.join(directory, name))
     fs.writeFileSync(
       path.join(directory, "shell.qml"),
       `import QtQuick
 import Quickshell
-import "AppModel.js" as AppModel
+import "AppModel.mjs" as AppModel
 ShellRoot {
   id: root
   property var commands: []

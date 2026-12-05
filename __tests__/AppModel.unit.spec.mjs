@@ -1,17 +1,6 @@
 import assert from "node:assert/strict"
-import fs from "node:fs"
-import { fileURLToPath } from "node:url"
-import vm from "node:vm"
 import { test } from "vitest"
-
-const modelPath = fileURLToPath(new URL("../AppModel.js", import.meta.url))
-// Keep the original line numbers so coverage maps back to the QML library.
-const modelSource = fs
-  .readFileSync(modelPath, "utf8")
-  .replace(/^\.pragma library(?=\r?\n|$)/, "// .pragma library")
-const AppModel = {}
-vm.createContext(AppModel)
-vm.runInContext(modelSource, AppModel, { filename: modelPath })
+import * as AppModel from "../AppModel.mjs"
 
 test("normalizes and serializes pinned applications", () => {
   const records = AppModel.normalizeApps([

@@ -12,5 +12,5 @@ ln -s "$omarchy_path/shell" "$import_dir/qs"
   --syntax error --syntax.duplicate-ids error --import "${QMLLINT_IMPORT_LEVEL:-error}" \
   --max-warnings -1 \
   --duplicate-import error --duplicate-property-binding error \
-  -I "$import_dir" "$plugin_dir"/*.qml "$plugin_dir"/AppModel.js "$plugin_dir"/HyprlandSnapshot.js \
+  -I "$import_dir" "$plugin_dir"/*.qml "$plugin_dir"/AppModel.mjs "$plugin_dir"/HyprlandSnapshot.mjs \
   "$plugin_dir"/__tests__/qml/tst_*.qml

@@ -5,7 +5,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
-import "AppModel.js" as AppModel
+import "AppModel.mjs" as AppModel
 
 // Workspace switcher and pinned application launcher for the Omarchy bar.
 //

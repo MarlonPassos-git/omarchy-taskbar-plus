@@ -3,7 +3,7 @@
 ```
 manifest.json      plugin declaration and setting schema
 BarWidget.qml      the widget the bar mounts
-AppModel.js        entry normalization, window matching, pin serialization, independent workspace rules and migration
+AppModel.mjs        entry normalization, window matching, pin serialization, independent workspace rules and migration
 NativeApps.qml     adapter for the installed Omarchy dock's terminal identities and official launch path
 bin/test           runs headless Quickshell integration tests
 __tests__/         unit, integration and workspace acceptance tests
@@ -78,8 +78,8 @@ build reports an import diagnostic for `Quickshell.Hyprland`.
 ### SonarQube Cloud
 
 The SonarQube job runs in parallel with the other checks. Vitest produces
-`coverage/lcov.info` for `AppModel.js` and `reports/vitest-sonar.xml` with unit
-test results. The scan imports these reports and checks code quality and
+`coverage/lcov.info` for `AppModel.mjs` and `HyprlandSnapshot.mjs`. It also writes
+unit test results to `reports/vitest-sonar.xml`. The scan imports these reports and checks code quality and
 security. The workflow also uploads the Vitest and Qt Quick Test reports as
 artifacts. SonarQube's test execution import requires a recognized source
 language, so the QML report is available in GitHub Actions.

@@ -45,6 +45,8 @@ The current development version is `0.4.3-beta.1`.
   queries when the compositor's event stream stops.
 - Refresh themed icons without restarting the shell. Use the app's useful name
   for fallback letters and keep workspace icons sharp at small sizes.
+- Match window classes such as `constructor` without confusing them with
+  built-in JavaScript properties.
 
 ## History before Omarchy Taskbar Plus
 

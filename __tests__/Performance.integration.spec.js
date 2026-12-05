@@ -12,7 +12,7 @@ test("routing queries stay idle without rules and ignore focus events; keyed del
 }, () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "taskbar-performance-"))
   try {
-    for (const name of ["HyprlandConnection.qml", "HyprlandSnapshot.js", "AppModel.js"])
+    for (const name of ["HyprlandConnection.qml", "HyprlandSnapshot.mjs", "AppModel.mjs"])
       fs.copyFileSync(path.join(__dirname, "..", name), path.join(directory, name))
     fs.writeFileSync(
       path.join(directory, "hyprctl"),
@@ -26,7 +26,7 @@ if [[ "$*" == *activewindow* ]]; then echo '{}'; else echo '[]'; fi
       path.join(directory, "shell.qml"),
       `import QtQuick
 import Quickshell
-import "AppModel.js" as AppModel
+import "AppModel.mjs" as AppModel
 ShellRoot {
   id: root
   property int snapshots: 0

@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell.Io
-import "HyprlandSnapshot.js" as HyprlandSnapshot
+import "HyprlandSnapshot.mjs" as HyprlandSnapshot
 
 Item {
   id: root

@@ -1,11 +1,9 @@
-.pragma library
-
 // hyprctl addresses include 0x; Quickshell descriptors use bare hex addresses.
 function address(value) {
   return String(value || "").replace(/^0x/, "")
 }
 
-function parse(text) {
+export function parse(text) {
   var parts = JSON.parse(text)
   if (!Array.isArray(parts) || parts.length !== 4
       || !Array.isArray(parts[0]) || !Array.isArray(parts[1])
@@ -17,7 +15,7 @@ function parse(text) {
       return {
         address: address(client.address), cls: String(client.class || ""),
         appId: "", title: String(client.title || ""),
-        workspace: String(client.workspace && client.workspace.name || "")
+        workspace: String(client.workspace?.name || "")
       }
     }),
     workspaces: parts[1].map(function(workspace) {
@@ -29,9 +27,8 @@ function parse(text) {
   }
 }
 
-function activeWorkspace(snapshot, screenName) {
-  for (var i = 0; i < snapshot.monitors.length; i++) {
-    var monitor = snapshot.monitors[i]
+export function activeWorkspace(snapshot, screenName) {
+  for (const monitor of snapshot.monitors) {
     if (monitor.name === screenName) return monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
   }
   return 0

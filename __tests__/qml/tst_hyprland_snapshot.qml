@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import "../../HyprlandSnapshot.js" as Snapshot
+import "../../HyprlandSnapshot.mjs" as Snapshot
 
 TestCase {
   name: "HyprlandSnapshot"

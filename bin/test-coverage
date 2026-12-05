@@ -3,4 +3,5 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 pnpm exec vitest run --coverage
-grep -q '^SF:AppModel\.js$' coverage/lcov.info
+grep -q '^SF:AppModel\.mjs$' coverage/lcov.info
+grep -q '^SF:HyprlandSnapshot\.mjs$' coverage/lcov.info
