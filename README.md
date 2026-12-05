@@ -1,18 +1,23 @@
-# Omart Taskbar Plus
+<p align="center">
+  <img src="docs/omart.png" alt="Omart icon" width="144">
+</p>
 
-[![Plugin version 0.4.3](https://img.shields.io/badge/version-0.4.3-blue)](manifest.json)
-[![CI](https://github.com/MarlonPassos-git/omart-taskbar-plus/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/MarlonPassos-git/omart-taskbar-plus/actions/workflows/ci.yml)
-[![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![SonarQube Cloud Quality Gate][sonar-quality-gate]][sonar-dashboard]
-[![SonarQube Cloud security rating][sonar-security]][sonar-dashboard]
-[![SonarQube Cloud reliability rating][sonar-reliability]][sonar-dashboard]
-[![SonarQube Cloud maintainability rating][sonar-maintainability]][sonar-dashboard]
-[![SonarQube Cloud duplicated lines][sonar-duplication]][sonar-dashboard]
+<h1 align="center">Omart</h1>
 
-Pin and switch apps from the [Omarchy](https://omarchy.org/) bar, see where
-their windows are open, and send new windows to dedicated workspaces.
+<p align="center">Pin apps and switch workspaces from the Omarchy bar.</p>
 
-![Omart Taskbar Plus showing an open app inside its workspace indicator](docs/bar.png)
+<p align="center">
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/0.4.3--beta.1-prerelease-blue" alt="0.4.3-beta.1"></a>
+  <a href="https://github.com/MarlonPassos-git/omart/actions/workflows/ci.yml"><img src="https://github.com/MarlonPassos-git/omart/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
+  <a href="https://sonarcloud.io/summary/overall?id=MarlonPassos-git_omart-taskbar-plus&amp;branch=master"><img src="https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&amp;branch=master&amp;metric=security_rating" alt="SonarQube Cloud security rating"></a>
+  <a href="https://sonarcloud.io/summary/overall?id=MarlonPassos-git_omart-taskbar-plus&amp;branch=master"><img src="https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&amp;branch=master&amp;metric=sqale_rating" alt="SonarQube Cloud maintainability rating"></a>
+</p>
+
+<p align="center">Omart is in beta. The first Omart release is still in development.</p>
+
+<p align="center">
+  <img src="docs/bar.png" alt="Omart showing an open app inside its workspace indicator">
+</p>
 
 ## Features
 
@@ -27,31 +32,33 @@ their windows are open, and send new windows to dedicated workspaces.
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/MarlonPassos-git/omart-taskbar-plus.git --enable --yes
+omarchy plugin add https://github.com/MarlonPassos-git/omart.git --enable --yes
 omarchy bar move io.github.joeyvigil.taskbar --section left
 ```
 
-Plus shares the original Taskbar's plugin ID and settings format. Back up the
+Omart shares the original Taskbar's plugin ID and settings format. Back up the
 original widget entry in `~/.config/omarchy/shell.json` before switching.
 
 ## Usage
 
 Click an app to launch or focus it. Click again to cycle through its windows,
-or use middle or right click to open a new instance. Use the
-[Taskbar commands](docs/configuration.md#from-the-command-line) to pin apps or
-assign dedicated workspaces.
+or use middle or right click to open a new instance.
 
-- [Configuration](docs/configuration.md)
-- [Development](docs/development.md)
-- [Comparison with other taskbars](docs/upstream-comparison.md)
-- [Changelog](CHANGELOG.md)
+Pin an app by its desktop entry ID, without the `.desktop` suffix.
 
-Omart Taskbar Plus is an independent fork of
-[Joey Vigil's Taskbar](https://github.com/joeyvigil/omarchy-taskbar).
+```bash
+omarchy-shell io.github.joeyvigil.taskbar pin obsidian
+```
 
-[sonar-dashboard]: https://sonarcloud.io/summary/overall?id=MarlonPassos-git_omart-taskbar-plus&branch=master
-[sonar-quality-gate]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=alert_status
-[sonar-security]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=security_rating
-[sonar-reliability]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=reliability_rating
-[sonar-maintainability]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=sqale_rating
-[sonar-duplication]: https://sonarcloud.io/api/project_badges/measure?project=MarlonPassos-git_omart-taskbar-plus&branch=master&metric=duplicated_lines_density
+See [Configuration](docs/configuration.md#from-the-command-line) for unpinning
+and dedicated workspaces, [Development](docs/development.md) for contributing,
+and the [taskbar comparison](docs/upstream-comparison.md) for other options.
+
+## Changelog
+
+See the [changelog](CHANGELOG.md) for the upcoming beta and its Taskbar history.
+
+## License
+
+Omart is an independent fork of [Joey Vigil's Taskbar](https://github.com/joeyvigil/omarchy-taskbar)
+and is available under the [MIT license](LICENSE).

@@ -102,8 +102,10 @@ two unrelated classes can never collapse into one icon. They are ordered
 alphabetically, because the compositor reorders its own window list as focus
 moves and an icon that shifts under the pointer is worse than no icon.
 
-Select it in the official Apps menu and press `Ctrl+P` to store its desktop
-entry id, so the pin survives the app closing.
+To keep a running app after it closes, pin its desktop entry ID using the
+[command-line interface](#from-the-command-line). The Apps menu pin shortcuts
+belonged to the old Omarchy 4.0.4 integration. The Apps grid's **Keep in Dock**
+action saves the pin to Omarchy's built-in dock.
 
 ## Pinned entries
 
@@ -208,5 +210,5 @@ when the shell cannot persist the change.
 ## Upgrading from the Omarchy 4.0.4 menu patch
 
 If your Omarchy 4.0.4 installation still has the patched menu, see the
-[archived reversal instructions](https://github.com/MarlonPassos-git/omart-taskbar-plus/blob/5871d7e0ed87ead5e8a4589d0a4aa96cbc7757da/docs/configuration.md#legacy-menu-patch-and-reversal)
+[archived reversal instructions](https://github.com/MarlonPassos-git/omart/blob/5871d7e0ed87ead5e8a4589d0a4aa96cbc7757da/docs/configuration.md#legacy-menu-patch-and-reversal)
 before upgrading Omarchy.
