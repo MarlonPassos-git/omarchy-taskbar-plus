@@ -7,7 +7,7 @@
     {
       "description": "Keep CI on Node.js 24 LTS",
       "matchManagers": ["github-actions"],
-      "matchPackageNames": ["node"],
+      "matchPackageNames": ["actions/node-versions"],
       "allowedVersions": ">=24.0.0 <25"
     }
   ]
