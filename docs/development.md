@@ -5,7 +5,7 @@ manifest.json      plugin declaration and setting schema
 BarWidget.qml      the widget the bar mounts
 AppModel.js        entry normalization, window matching, pin serialization, independent workspace rules and migration
 NativeApps.qml     adapter for the installed Omarchy dock's terminal identities and official launch path
-bin/test           runs unit and headless integration tests
+bin/test           runs headless Quickshell integration tests
 __tests__/         unit, integration and workspace acceptance tests
 ```
 
@@ -38,15 +38,23 @@ a checkout elsewhere and symlink it in, `inotify` won't see through the symlink
 — reload by hand with `omarchy-shell shell rescanPlugins`, and restart the
 shell outright when you touch anything settings-related.
 
-Run the complete test suite with:
+Install the development dependencies and run the unit and headless suites with:
 
 ```bash
-./bin/test
+pnpm install --frozen-lockfile
+pnpm test
 ```
+
+Use `pnpm test:unit` for Vitest, `pnpm test:qml` for the Qt Quick Test cases, or
+`pnpm test:integration` for the headless Quickshell suite. Qt Quick Test exercises
+the Hyprland snapshot library in the Qt engine and writes `reports/qml-junit.xml`.
+Set `QMLTESTRUNNER` if the Qt 6 test runner is installed elsewhere. Widgets that
+import Quickshell modules are exercised by the headless suite, which runs in the
+Quickshell process.
 
 GitHub Actions uses Node.js 26 LTS, Arch Linux's Quickshell, and the shell
 components from the pinned Omarchy 4.6.0 release. Pull requests and pushes to
-`master` run Biome, Ruff, QML lint, and the headless test suite in parallel.
+`master` run Biome, Ruff, Vitest, the QML checks, and the headless suite in parallel.
 The headless job also checks the manifest, Lua and Python syntax. Documentation-only
 changes skip the workflow. The VM suite runs separately.
 
@@ -69,10 +77,12 @@ build reports an import diagnostic for `Quickshell.Hyprland`.
 
 ### SonarQube Cloud
 
-The SonarQube job runs in parallel with the other checks. It generates
-`coverage/lcov.info` from the Node.js unit tests for `AppModel.js` and checks
-code quality and security. The headless job reports Quickshell integration
-test results separately.
+The SonarQube job runs in parallel with the other checks. Vitest produces
+`coverage/lcov.info` for `AppModel.js` and `reports/vitest-sonar.xml` with unit
+test results. The scan imports these reports and checks code quality and
+security. The workflow also uploads the Vitest and Qt Quick Test reports as
+artifacts. SonarQube's test execution import requires a recognized source
+language, so the QML report is available in GitHub Actions.
 
 To switch the existing SonarQube Cloud project from automatic analysis to CI
 analysis, add a repository secret named `SONAR_TOKEN`, turn off automatic

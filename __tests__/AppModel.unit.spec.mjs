@@ -1,10 +1,10 @@
-const assert = require("node:assert/strict")
-const fs = require("node:fs")
-const path = require("node:path")
-const test = require("node:test")
-const vm = require("node:vm")
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import { fileURLToPath } from "node:url"
+import vm from "node:vm"
+import { test } from "vitest"
 
-const modelPath = path.join(__dirname, "..", "AppModel.js")
+const modelPath = fileURLToPath(new URL("../AppModel.js", import.meta.url))
 // Keep the original line numbers so coverage maps back to the QML library.
 const modelSource = fs
   .readFileSync(modelPath, "utf8")

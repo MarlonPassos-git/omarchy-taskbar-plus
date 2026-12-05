@@ -1,5 +1,6 @@
 /.omarchy/
 /coverage/
 /node_modules/
+/reports/
 __pycache__/
 .ruff_cache/

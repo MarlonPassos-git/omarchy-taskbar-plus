@@ -6,10 +6,17 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "lint:qml": "./bin/lint-qml",
+    "test": "pnpm test:unit && pnpm test:qml && pnpm test:integration",
+    "test:unit": "vitest run",
+    "test:qml": "./bin/test-qml",
+    "test:integration": "./bin/test",
     "test:coverage": "./bin/test-coverage"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.4",
-    "@m-p-toolkit/biome-config": "2.0.0"
+    "@m-p-toolkit/biome-config": "2.0.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "vitest": "5.1.2",
+    "vitest-sonar-reporter": "3.0.0"
   }
 }

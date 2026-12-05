@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+mkdir -p reports
+exec "${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}" -platform offscreen \
+  -input __tests__/qml -o -,txt -o reports/qml-junit.xml,junitxml

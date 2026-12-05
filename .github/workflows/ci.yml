@@ -52,8 +52,33 @@ jobs:
           version: '0.17.6'
           args: check --output-format=github .
 
+  unit:
+    name: Vitest (unit tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:coverage
+      - name: Upload Vitest reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-reports
+          path: |
+            coverage/lcov.info
+            reports/vitest-sonar.xml
+
   qml:
-    name: QML lint
+    name: QML lint and unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
@@ -79,6 +104,14 @@ jobs:
         env:
           QMLLINT_IMPORT_LEVEL: warning
         run: OMARCHY_PATH="$PWD/.omarchy" ./bin/lint-qml
+      - name: Run Qt Quick Test
+        run: ./bin/test-qml
+      - name: Upload Qt Quick Test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qt-quick-test-report
+          path: reports/qml-junit.xml
 
   tests:
     name: Omarchy 4.6 headless tests
@@ -134,8 +167,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
       - name: Run unit tests and generate LCOV
-        run: ./bin/test-coverage
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test:coverage
       - name: Prepare Qt JavaScript for SonarQube
         # Qt's directive is not ECMAScript. A comment keeps file paths and coverage line numbers.
         run: sed -i '1s/^\.pragma library$/\/\/ .pragma library/' AppModel.js HyprlandSnapshot.js

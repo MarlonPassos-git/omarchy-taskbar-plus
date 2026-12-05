@@ -2,11 +2,11 @@
   "$schema": "https://biomejs.dev/schemas/2.5.4/schema.json",
   "extends": ["@m-p-toolkit/biome-config/base"],
   "files": {
-    "includes": ["*.json", "__tests__/**/*.js"]
+    "includes": ["*.json", "vitest.config.mjs", "__tests__/**/*.js", "__tests__/**/*.mjs"]
   },
   "overrides": [
     {
-      "includes": ["__tests__/**/*.js"],
+      "includes": ["__tests__/**/*.js", "__tests__/**/*.mjs"],
       "linter": {
         "rules": {
           "style": {
