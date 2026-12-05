@@ -45,7 +45,7 @@ Run the complete test suite with:
 ```
 
 GitHub Actions runs these tests on code changes in pull requests and pushes
-to `master`. The job uses Node.js 24, Arch Linux's Quickshell, and the shell
+to `master`. The job uses Node.js 26 LTS, Arch Linux's Quickshell, and the shell
 components from the pinned Omarchy 4.6.0 release. It also checks the plugin
 manifest and the Lua and Python scripts. Documentation-only changes skip the
 workflow. The VM suite runs separately.
