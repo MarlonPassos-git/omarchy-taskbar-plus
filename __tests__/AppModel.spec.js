@@ -35,6 +35,47 @@ test("matches windows by desktop id and reported class", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(matches.map(window => window.address))), ["1"])
 })
 
+test("shows unclaimed running apps once while keeping dedicated pins separate", () => {
+  const pinned = AppModel.normalizeApps([
+    { desktopId: "obsidian", workspace: "Notes" }
+  ])
+  const windows = [
+    { appId: "Spotify", address: "1" },
+    { appId: "md.obsidian.Obsidian", address: "2", workspace: "Notes" },
+    { appId: "spotify", address: "3" },
+    { cls: "Code", address: "4" }
+  ]
+
+  const running = AppModel.unpinnedRecords(pinned, windows)
+
+  assert.deepEqual(JSON.parse(JSON.stringify(running.map(record => record.desktopId))), ["Code", "Spotify"])
+  assert.equal(AppModel.windowsFor(running[1], windows).length, 2)
+  assert.equal(AppModel.windowsFor(running[0], windows).length, 1)
+  assert.equal(running[0].workspace, "")
+  assert.deepEqual(JSON.parse(JSON.stringify(AppModel.serialize(pinned))), [
+    { desktopId: "obsidian", workspace: "Notes" }
+  ])
+})
+
+test("running app matches its reported class exactly", () => {
+  const running = AppModel.unpinnedRecords([], [{ cls: "Code" }])[0]
+
+  assert.equal(AppModel.windowsFor(running, [{ cls: "Code" }]).length, 1)
+  assert.equal(AppModel.windowsFor(running, [{ cls: "Codes" }]).length, 0)
+})
+
+test("recalculates running apps when a title-matched pin claims a window", () => {
+  const pinned = AppModel.normalizeApps([
+    { desktopId: "notes", match: "Project Notes", matchTitle: true }
+  ])
+  const previous = [{ appId: "browser", title: "Home" }]
+  const claimed = [{ appId: "browser", title: "Project Notes" }]
+
+  assert.equal(AppModel.unpinnedRecords(pinned, previous).length, 1)
+  assert.equal(AppModel.unpinnedRecords(pinned, claimed).length, 0)
+  assert.notEqual(AppModel.windowFingerprint(previous, true), AppModel.windowFingerprint(claimed, true))
+})
+
 test("cycles to the next matching window", () => {
   const windows = [{ address: "1" }, { address: "2" }]
 
